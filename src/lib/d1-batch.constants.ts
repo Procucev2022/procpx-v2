@@ -27,13 +27,42 @@ export const D1_STATEMENT_BINDING_LIMIT_EXCEEDED = 'D1 statement exceeds the bou
 export const D1_BINDING_SIZE_LIMIT_EXCEEDED = 'D1 statement contains a bound value above the safe byte limit';
 
 export const PROJECT_INSERT_IF_CODE_AVAILABLE_SQL = `
+  WITH input (
+    "id", "tenantId", "projectCode", "name", "description", "sector", "projectType", "location", "address",
+    "city", "state", "country", "areaSqFt", "costCentre", "costCentreId", "projectOwner", "budget", "currency",
+    "businessUnit", "numberOfFloors", "numberOfUnits", "startDate", "targetCompletion", "createdAt", "updatedAt", "createdBy"
+  ) AS (VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?))
   INSERT INTO "projects" (
     "id", "tenantId", "projectCode", "name", "description", "sector", "projectType", "location", "address",
-    "city", "state", "country", "areaSqFt", "costCentre", "projectOwner", "budget", "currency", "businessUnit",
-    "numberOfFloors", "numberOfUnits", "startDate", "targetCompletion", "status", "createdAt", "updatedAt", "createdBy"
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?, ?)
+    "city", "state", "country", "areaSqFt", "costCentre", "costCentreId", "projectOwner", "budget", "currency",
+    "businessUnit", "numberOfFloors", "numberOfUnits", "startDate", "targetCompletion", "status", "createdAt", "updatedAt", "createdBy"
+  )
+  SELECT i."id", i."tenantId", i."projectCode", i."name", i."description", i."sector", i."projectType", i."location", i."address",
+    i."city", i."state", i."country", i."areaSqFt", i."costCentre", i."costCentreId", i."projectOwner", i."budget", i."currency",
+    i."businessUnit", i."numberOfFloors", i."numberOfUnits", i."startDate", i."targetCompletion", 'DRAFT', i."createdAt", i."updatedAt", i."createdBy"
+  FROM input i
+  WHERE i."costCentreId" IS NULL OR EXISTS (
+    SELECT 1 FROM "tenant_cost_centres" tcc
+    WHERE tcc."id" = i."costCentreId" AND tcc."tenantId" = i."tenantId"
+  )
   ON CONFLICT DO NOTHING
   RETURNING "id", "projectCode"
+`;
+
+export const PROJECT_MATERIALIZE_COST_CENTRE_SQL = `
+  INSERT INTO "cost_centres" (
+    "id", "tenantId", "projectId", "tenantCostCentreId", "code", "name", "description", "areaSqFt",
+    "location", "floorZone", "status", "createdAt", "updatedAt", "createdBy"
+  )
+  SELECT ?, p."tenantId", p."id", tcc."id", tcc."code", tcc."name", tcc."description", tcc."areaSqFt",
+    tcc."location", tcc."floorZone", tcc."status", ?, ?, ?
+  FROM "projects" p
+  JOIN "tenant_cost_centres" tcc ON tcc."id" = ? AND tcc."tenantId" = p."tenantId"
+  WHERE p."id" = ? AND p."tenantId" = ?
+    AND NOT EXISTS (
+      SELECT 1 FROM "cost_centres" existing
+      WHERE existing."tenantId" = p."tenantId" AND existing."projectId" = p."id" AND existing."code" = tcc."code"
+    )
 `;
 
 export const PROJECT_NORMALIZED_NAME_EXISTS_SQL = `

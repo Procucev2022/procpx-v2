@@ -46,6 +46,15 @@ describe('new project page', () => {
       if (url === '/api/auth/me') {
         return Promise.resolve({ json: async () => ({ data: { user: { role: 'PROJECT_USER' } } }) });
       }
+      if (url.startsWith('/api/cost-centres')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            costCentres: [{ id: 'tcc-1', code: 'RET-BLR-001', name: 'Retail Store Fitout' }],
+            pagination: { page: 1, pageSize: 100, total: 1, hasMore: false },
+          }),
+        });
+      }
       return Promise.resolve({ ok: true, status: 201, json: async () => ({ id: 'project-1' }) });
     });
     global.fetch = mockFetch as typeof fetch;
@@ -72,7 +81,7 @@ describe('new project page', () => {
       [/Location \/ Commercial Area/, 'Koramangala'],
       [/Full Site Address/, '12 Main Road'],
       [/Area \(Sq Ft\)/, '25000'],
-      [/Cost Centre Code/, 'RET-BLR-001'],
+      [/Cost Centre/, 'tcc-1'],
       [/Project Owner/, 'A. Owner'],
       [/Budget \(Est\.\)/, '450000'],
       [/Business Unit/, 'Retail Operations'],
@@ -87,7 +96,23 @@ describe('new project page', () => {
     fireEvent.change(getControl(/Currency/), { target: { value: 'USD' } });
     expect(getControl(/Currency/)).toHaveValue('USD');
     expect(getControl(/Project Description/)).toHaveValue('Refresh and expand the store');
+    expect(getControl(/Cost Centre/)).toHaveValue('tcc-1');
     expect(getControl(/Target Completion Date/)).toHaveValue('2027-04-01');
+  });
+
+  it('shows link to create Cost Centre first when the tenant has no cost centres', async () => {
+    mockFetch.mockImplementation((url: string) => {
+      if (url === '/api/auth/me') {
+        return Promise.resolve({ json: async () => ({ data: { user: { role: 'PROJECT_USER' } } }) });
+      }
+      if (url.startsWith('/api/cost-centres')) {
+        return Promise.resolve({ ok: true, json: async () => ([]) });
+      }
+      return Promise.resolve({ ok: true, status: 201, json: async () => ({ id: 'project-1' }) });
+    });
+    render(<NewProjectPage />);
+    expect(await screen.findByText(uiStringPattern(UI_STRINGS.appAppProjectsNewPage.noTenantCostCentresAvailable))).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: uiStringPattern(UI_STRINGS.appAppProjectsNewPage.createCostCentreFirstLink) })).toHaveAttribute('href', '/cost-centres');
   });
 
   it('validates required fields and restricts read-only roles', async () => {
@@ -147,20 +172,26 @@ describe('new project page', () => {
     fillRequiredFields();
     mockFetch.mockImplementation((url: string) => url === '/api/auth/me'
       ? Promise.resolve({ json: async () => ({}) })
-      : Promise.resolve({ ok: false, status: 409, json: async () => ({ error: 'Project code already exists' }) }));
+      : url.startsWith('/api/cost-centres')
+        ? Promise.resolve({ ok: true, json: async () => ({ costCentres: [] }) })
+        : Promise.resolve({ ok: false, status: 409, json: async () => ({ error: 'Project code already exists' }) }));
     submitForm();
     expect(await screen.findByText('Project code already exists')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppProjectsNewPage.createProject) })).toBeEnabled();
 
     mockFetch.mockImplementation((url: string) => url === '/api/auth/me'
       ? Promise.resolve({ json: async () => ({}) })
-      : Promise.resolve({ ok: false, status: 503, json: async () => { throw new Error('invalid json'); } }));
+      : url.startsWith('/api/cost-centres')
+        ? Promise.resolve({ ok: true, json: async () => ({ costCentres: [] }) })
+        : Promise.resolve({ ok: false, status: 503, json: async () => { throw new Error('invalid json'); } }));
     submitForm();
     expect(await screen.findByText(/Failed to create project \(HTTP 503\)/)).toBeInTheDocument();
 
     mockFetch.mockImplementation((url: string) => url === '/api/auth/me'
       ? Promise.resolve({ json: async () => ({}) })
-      : Promise.resolve({ ok: true, status: 200, json: async () => { throw new Error('empty body'); } }));
+      : url.startsWith('/api/cost-centres')
+        ? Promise.resolve({ ok: true, json: async () => ({ costCentres: [] }) })
+        : Promise.resolve({ ok: true, status: 200, json: async () => { throw new Error('empty body'); } }));
     submitForm();
     await waitFor(() => expect(push).toHaveBeenCalledWith('/projects'));
   });
@@ -169,7 +200,9 @@ describe('new project page', () => {
     const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     mockFetch.mockImplementation((url: string) => url === '/api/auth/me'
       ? Promise.reject(new Error('auth offline'))
-      : Promise.reject(new Error('project service offline')));
+      : url.startsWith('/api/cost-centres')
+        ? Promise.reject(new Error('cost centres offline'))
+        : Promise.reject(new Error('project service offline')));
     render(<NewProjectPage />);
     await screen.findByText(uiStringPattern(UI_STRINGS.common.basicInformation));
     fillRequiredFields();

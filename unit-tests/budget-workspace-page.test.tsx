@@ -438,8 +438,9 @@ describe('project budget workspace', () => {
       : url === '/api/auth/me'
         ? Promise.resolve(response({ user: { role: 'CLIENT_ADMIN' } }))
         : Promise.resolve(response({}, false)));
-    render(<ProjectBudgetPage />);
+    const failedSummaryView = render(<ProjectBudgetPage />);
     expect(await screen.findByText(uiStringPattern(UI_STRINGS.appAppBudgetPage.failedToLoadProjectBudgetData))).toBeInTheDocument();
+    failedSummaryView.unmount();
 
     const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     global.fetch = jest.fn().mockImplementation((url: string) => url === '/api/projects'
@@ -447,8 +448,52 @@ describe('project budget workspace', () => {
       : url === '/api/auth/me'
         ? Promise.reject(new Error('session unavailable'))
         : Promise.reject(new Error('budget endpoint offline')));
-    render(<ProjectBudgetPage />);
+    const failedProjectsView = render(<ProjectBudgetPage />);
     await waitFor(() => expect(consoleError).toHaveBeenCalledWith(expect.any(Error)));
     consoleError.mockRestore();
+    failedProjectsView.unmount();
+
+    mockSearchValue = new URLSearchParams('projectId=p-extra');
+    global.fetch = jest.fn().mockImplementation((url: string) => {
+      if (url === '/api/projects') {
+        return Promise.resolve(response({ data: [{ id: 'p1', projectCode: 'P-01', name: 'North Plant' }], total: 2 }));
+      }
+      if (url === '/api/projects/p-extra') {
+        return Promise.resolve(response({ id: 'p-extra', projectCode: 'P-99', name: 'Deep Linked Plant' }));
+      }
+      if (url === '/api/auth/me') return Promise.resolve(response({ user: { role: 'PROJECT_USER' } }));
+      if (url.startsWith('/api/budgets/categories?')) {
+        return Promise.resolve(response({ categories: [], categoryPagination: { page: 1, pageSize: 50, total: 0, hasMore: false } }));
+      }
+      return Promise.resolve(response(secondProjectBudget));
+    });
+    const deepLinkedView = render(<ProjectBudgetPage />);
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/projects/p-extra'));
+    await waitFor(() => expect(screen.getAllByRole('combobox')[0]).toHaveValue('p-extra'));
+    deepLinkedView.unmount();
+
+    mockSearchValue = new URLSearchParams('projectId=p-denied');
+    global.fetch = jest.fn().mockImplementation((url: string) => {
+      if (url === '/api/projects') {
+        return Promise.resolve(response({ data: [{ id: 'p1', projectCode: 'P-01', name: 'North Plant' }], total: 2 }));
+      }
+      if (url === '/api/projects/p-denied') {
+        return Promise.reject(new Error('forbidden'));
+      }
+      if (url === '/api/auth/me') return Promise.resolve(response({ user: { role: 'PROJECT_USER' } }));
+      if (url.startsWith('/api/budgets?projectId=p1')) {
+        return Promise.resolve(response({ error: UI_STRINGS.appApiBoqRoute.projectNotFoundOrAccessible }, false));
+      }
+      return Promise.resolve(response({}, false));
+    });
+    const fallbackErrorView = render(<ProjectBudgetPage />);
+    expect(await screen.findByText(uiStringPattern(UI_STRINGS.appApiBoqRoute.projectNotFoundOrAccessible))).toBeInTheDocument();
+    fallbackErrorView.unmount();
+
+    global.fetch = jest.fn().mockImplementation((url: string) => url === '/api/projects'
+      ? Promise.resolve(response({}, false))
+      : Promise.resolve(response({}, false)));
+    render(<ProjectBudgetPage />);
+    expect(await screen.findByText(uiStringPattern(UI_STRINGS.appAppBudgetPage.noCategoryBudgetAllocated))).toBeInTheDocument();
   });
 });

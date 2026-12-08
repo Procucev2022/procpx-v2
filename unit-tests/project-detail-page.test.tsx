@@ -44,7 +44,7 @@ describe('project detail workspace', () => {
     fetchMock.mockResolvedValueOnce(response({
       id: 'project-1', name: 'North Retail Fitout', projectCode: 'NR-001', sector: 'Retail', status: 'ACTIVE',
       projectType: 'RETAIL_FITOUT', city: 'Mumbai', state: 'Maharashtra', country: 'India', areaSqFt: 15000,
-      costCentre: 'CC-001', projectOwner: 'Project Owner', budget: 125000, currency: 'INR', businessUnit: 'Retail Ops', createdAt: '2026-10-01',
+      costCentre: 'CC-001', costCentreMaster: { id: 'tcc-1', code: 'CC-001', name: 'Retail Store Fitout' }, projectOwner: 'Project Owner', budget: 125000, currency: 'INR', businessUnit: 'Retail Ops', createdAt: '2026-10-01',
       boqs: [{ id: 'boq-1', status: 'APPROVED', revisions: [
         { id: 'rev-2', revisionCode: 'REV-2', revisionNumber: 2, status: 'APPROVED', totalLines: 18, qualityScore: 92 },
         { id: 'rev-1', revisionCode: 'REV-1', revisionNumber: 1, status: 'SUBMITTED', totalLines: 16, qualityScore: 65 },
@@ -70,6 +70,7 @@ describe('project detail workspace', () => {
     expect(screen.getAllByRole('link', { name: uiStringPattern(UI_STRINGS.appAppProjectsIdPage.openBOQ2) })).toHaveLength(2);
     expect(screen.getAllByRole('link', { name: uiStringPattern(UI_STRINGS.appAppProjectsIdPage.openBOQ2) })[0]).toHaveAttribute('href', '/boq/rev-2');
     expect(screen.getAllByText('NR-001')).toHaveLength(2);
+    expect(screen.getAllByText('CC-001 — Retail Store Fitout')).toHaveLength(2);
     expect(screen.getAllByText('15,000 Sq Ft')).toHaveLength(2);
     expect(screen.getByText('RETAIL FITOUT')).toBeInTheDocument();
     expect(screen.getByText(uiStringPattern(UI_STRINGS.common.budget)).parentElement).toHaveTextContent(/INR.*\d/);

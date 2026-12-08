@@ -14,6 +14,7 @@ import {
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
+  prismaWorkerClientCtor?: typeof WorkerPrismaClient;
 };
 
 const log: ('error' | 'warn')[] = process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'];
@@ -59,8 +60,19 @@ function createD1ProviderRequiredProxy(): PrismaClient {
 }
 
 const d1Configured = usesD1Database();
-export const prisma = globalForPrisma.prisma ?? (d1Configured ? createWorkerProxy() : createD1ProviderRequiredProxy());
+const canReuseGlobalPrisma =
+  process.env.NODE_ENV !== 'production' &&
+  d1Configured &&
+  globalForPrisma.prisma !== undefined &&
+  globalForPrisma.prismaWorkerClientCtor === WorkerPrismaClient;
 
-if (process.env.NODE_ENV !== 'production' && d1Configured) globalForPrisma.prisma = prisma;
+export const prisma = canReuseGlobalPrisma
+  ? globalForPrisma.prisma!
+  : (d1Configured ? createWorkerProxy() : createD1ProviderRequiredProxy());
+
+if (process.env.NODE_ENV !== 'production' && d1Configured && !canReuseGlobalPrisma) {
+  globalForPrisma.prisma = prisma;
+  globalForPrisma.prismaWorkerClientCtor = WorkerPrismaClient;
+}
 
 export default prisma;

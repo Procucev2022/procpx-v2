@@ -10,6 +10,7 @@ import FormSection from '@/components/ui/FormSection';
 import { SECTORS, PROJECT_TYPES, CURRENCIES } from "./page.constants";
 import { UI_STRINGS } from "@/lib/ui-strings.constants";
 import { interpolateUiString } from "@/lib/i18n";
+import type { CostCentreLookupApiResponse, CostCentreLookupOption, CostCentreLookupPayload } from '@app-types/app/api/cost-centres.types';
 
 
 
@@ -18,25 +19,45 @@ export default function NewProjectPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [currentUserRole, setCurrentUserRole] = useState<string>('');
+  const [tenantCostCentres, setTenantCostCentres] = useState<CostCentreLookupOption[]>([]);
+  const [loadingCostCentres, setLoadingCostCentres] = useState(true);
   const [form, setForm] = useState({
     name: '', description: '', sector: '', projectType: '',
     location: '', address: '', city: '', state: '', country: 'India',
-    areaSqFt: '', costCentre: '', projectOwner: '',
+    areaSqFt: '', costCentre: '', costCentreId: '', projectOwner: '',
     budget: '', currency: 'INR', businessUnit: '',
     numberOfFloors: '', numberOfUnits: '',
     startDate: '', targetCompletion: '',
   });
 
   useEffect(() => {
+    let active = true;
     fetch('/api/auth/me')
       .then(r => r.json())
       .then(d => {
+        if (!active) return;
         const role = d.data?.user?.role || d.user?.role || '';
         setCurrentUserRole(role);
       })
       .catch((error: unknown) => reportHandledClientFailure(error, {
         operation: 'load_project_creation_role', route: '/api/auth/me',
       }));
+    fetch('/api/cost-centres?scope=tenant&page=1&pageSize=100')
+      .then(r => (r.ok ? r.json() : null))
+      .then((raw) => {
+        if (!active || !raw) return;
+        const body = raw as CostCentreLookupApiResponse;
+        const payload: CostCentreLookupPayload = body.data ?? body;
+        const rows = Array.isArray(payload) ? payload : payload.costCentres ?? [];
+        setTenantCostCentres(rows);
+      })
+      .catch((error: unknown) => reportHandledClientFailure(error, {
+        operation: 'load_project_tenant_cost_centres', route: '/api/cost-centres',
+      }))
+      .finally(() => {
+        if (active) setLoadingCostCentres(false);
+      });
+    return () => { active = false; };
   }, []);
 
   const canCreate = !currentUserRole || ['SUPER_ADMIN', 'CLIENT_ADMIN', 'PROJECT_USER'].includes(currentUserRole);
@@ -249,13 +270,39 @@ export default function NewProjectPage() {
             </div>
 
             <div className="form-field">
-              <label className="form-label text-xs font-semibold text-slate-700">{UI_STRINGS.appAppProjectsNewPage.costCentreCode}</label>
-              <input
-                className="input h-[40px] text-sm w-full font-mono"
-                value={form.costCentre}
-                onChange={e => update('costCentre', e.target.value)}
-                placeholder={UI_STRINGS.appAppProjectsNewPage.rETBLR001}
-              />
+              <label className="form-label text-xs font-semibold text-slate-700">{UI_STRINGS.common.costCentre2}</label>
+              <select
+                className="input h-[40px] text-sm w-full font-mono cursor-pointer"
+                value={form.costCentreId}
+                onChange={e => {
+                  const selectedId = e.target.value;
+                  const chosen = tenantCostCentres.find(cc => cc.id === selectedId);
+                  setForm(f => ({
+                    ...f,
+                    costCentreId: selectedId,
+                    costCentre: chosen ? chosen.code : '',
+                  }));
+                }}
+              >
+                <option value="">
+                  {loadingCostCentres
+                    ? UI_STRINGS.appAppProjectsNewPage.loadingCostCentresOption
+                    : UI_STRINGS.appAppProjectsNewPage.selectCostCentre}
+                </option>
+                {tenantCostCentres.map(cc => (
+                  <option key={cc.id} value={cc.id}>
+                    {cc.code}{UI_STRINGS.common.copyq9aflv}{cc.name}
+                  </option>
+                ))}
+              </select>
+              {!loadingCostCentres && tenantCostCentres.length === 0 && (
+                <span className="text-[11px] text-slate-500 mt-1 block">
+                  {UI_STRINGS.appAppProjectsNewPage.noTenantCostCentresAvailable}{' '}
+                  <Link href="/cost-centres" className="text-blue-600 underline font-medium">
+                    {UI_STRINGS.appAppProjectsNewPage.createCostCentreFirstLink}
+                  </Link>
+                </span>
+              )}
             </div>
 
             <div className="form-field">

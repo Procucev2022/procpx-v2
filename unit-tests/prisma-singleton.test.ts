@@ -18,7 +18,7 @@ import {
 const PrismaClientMock = PrismaClient as unknown as jest.Mock;
 const getCloudflareContextMock = getCloudflareContext as jest.Mock;
 const PrismaD1Mock = PrismaD1 as unknown as jest.Mock;
-const prismaGlobal = globalThis as typeof globalThis & { prisma?: unknown };
+const prismaGlobal = globalThis as typeof globalThis & { prisma?: unknown; prismaWorkerClientCtor?: unknown };
 
 function loadPrismaModule() {
   let moduleExports: typeof import('../src/lib/prisma') | undefined;
@@ -39,12 +39,15 @@ describe('Prisma client singleton', () => {
     getCloudflareContextMock.mockReturnValue({ env: { DB: { name: 'default' } } });
     PrismaD1Mock.mockImplementation((db) => ({ db }));
     delete prismaGlobal.prisma;
+    delete prismaGlobal.prismaWorkerClientCtor;
     delete process.env.DATABASE_PROVIDER;
     Reflect.set(process.env, 'NODE_ENV', 'test');
   });
 
   afterEach(() => {
     delete prismaGlobal.prisma;
+    delete prismaGlobal.prismaWorkerClientCtor;
+    delete prismaGlobal.prismaWorkerClientCtor;
     if (originalGlobalClient !== undefined) prismaGlobal.prisma = originalGlobalClient;
     if (originalProvider === undefined) delete process.env.DATABASE_PROVIDER;
     else process.env.DATABASE_PROVIDER = originalProvider;
@@ -85,6 +88,15 @@ describe('Prisma client singleton', () => {
     const loaded = loadPrismaModule();
     void (loaded.prisma as unknown as { options: unknown }).options;
     expect(PrismaClientMock).toHaveBeenCalledWith({ adapter: { db: { name: 'local' } }, log: ['error', 'warn'] });
+
+    const reloaded = loadPrismaModule();
+    expect(reloaded.prisma).toBe(loaded.prisma);
+
+    prismaGlobal.prismaWorkerClientCtor = jest.fn();
+    const refreshed = loadPrismaModule();
+    expect(refreshed.prisma).not.toBe(loaded.prisma);
+    void (refreshed.prisma as unknown as { options: unknown }).options;
+    expect(PrismaClientMock).toHaveBeenCalledTimes(2);
   });
 
   it('creates a D1-backed client on first use inside Cloudflare Workers', () => {

@@ -2,10 +2,13 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth, isApiContext, apiError, apiSuccess } from '@/lib/api-utils';
+import { getUserProjectAccessFilter } from '@/lib/project-auth';
 import { runAuditedD1UpdateAtomically } from '@/lib/audited-update';
 import { UI_STRINGS } from "@/lib/ui-strings.constants";
 import { interpolateUiString } from "@/lib/i18n";
 import { writeStructuredLog } from '@/lib/observability/server-logger';
+import { writeD1BatchAtomically } from '@/lib/d1-batch';
+import { PROJECT_MATERIALIZE_COST_CENTRE_SQL } from '@/lib/d1-batch.constants';
 
 function isUniqueConstraintError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
@@ -21,8 +24,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   let project;
   try {
+    const projectAccessFilter = await getUserProjectAccessFilter(ctx.userId, ctx.role, ctx.tenantId);
     project = await prisma.project.findFirst({
-      where: { id, tenantId: ctx.tenantId },
+      where: { id, tenantId: ctx.tenantId, ...(projectAccessFilter || {}) },
       select: {
         id: true,
         projectCode: true,
@@ -37,6 +41,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         country: true,
         areaSqFt: true,
         costCentre: true,
+        costCentreId: true,
+        costCentreMaster: { select: { id: true, code: true, name: true } },
+        costCentres: {
+          select: { id: true, code: true, name: true, status: true },
+          orderBy: [{ code: 'asc' }, { id: 'asc' }],
+          take: 50,
+        },
         projectOwner: true,
         budget: true,
         currency: true,
@@ -112,10 +123,31 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!isApiContext(ctx)) return ctx;
   const { id } = await params;
 
-  const existing = await prisma.project.findFirst({ where: { id, tenantId: ctx.tenantId } });
+  const projectAccessFilter = await getUserProjectAccessFilter(ctx.userId, ctx.role, ctx.tenantId);
+  const existing = await prisma.project.findFirst({
+    where: { id, tenantId: ctx.tenantId, ...(projectAccessFilter || {}) },
+  });
   if (!existing) return apiError(UI_STRINGS.common.projectNotFound, 404, { route: '/api/projects/[id]', method: 'PUT' });
 
   const body = await req.json();
+  let selectedCostCentre: { id: string; code: string; name: string } | null = null;
+  let requestedCostCentreId: string | null | undefined;
+  if (body.costCentreId !== undefined) {
+    if (body.costCentreId !== null && typeof body.costCentreId !== 'string') {
+      return apiError(UI_STRINGS.common.invalidRequestBody, 400);
+    }
+    const trimmedCostCentreId = typeof body.costCentreId === 'string' ? body.costCentreId.trim() : '';
+    requestedCostCentreId = trimmedCostCentreId || null;
+    if (requestedCostCentreId) {
+      selectedCostCentre = await prisma.tenantCostCentre.findFirst({
+        where: { id: requestedCostCentreId, tenantId: ctx.tenantId },
+        select: { id: true, code: true, name: true },
+      });
+      if (!selectedCostCentre) {
+        return apiError(UI_STRINGS.appApiProjectsRoute.selectedCostCentreNotFoundOrInaccessible, 404, { route: '/api/projects/[id]', method: 'PUT' });
+      }
+    }
+  }
   const updateData = {
       name: body.name ?? existing.name,
       description: body.description ?? existing.description,
@@ -127,7 +159,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       state: body.state ?? existing.state,
       country: body.country ?? existing.country,
       areaSqFt: body.areaSqFt ? parseFloat(body.areaSqFt) : existing.areaSqFt,
-      costCentre: body.costCentre ?? existing.costCentre,
+      costCentre: selectedCostCentre ? selectedCostCentre.code : requestedCostCentreId === null ? null : (body.costCentre ?? existing.costCentre),
+      ...(requestedCostCentreId !== undefined ? { costCentreId: requestedCostCentreId } : {}),
       projectOwner: body.projectOwner ?? existing.projectOwner,
       budget: body.budget ? parseFloat(body.budget) : existing.budget,
       currency: body.currency ?? existing.currency,
@@ -154,6 +187,13 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         newValue: { status: updateData.status, name: updateData.name },
       },
     });
+    if (selectedCostCentre) {
+      const nowIso = new Date().toISOString();
+      await writeD1BatchAtomically([{
+        sql: PROJECT_MATERIALIZE_COST_CENTRE_SQL,
+        values: [crypto.randomUUID(), nowIso, nowIso, ctx.userId, selectedCostCentre.id, id, ctx.tenantId],
+      }]);
+    }
     return apiSuccess(updated);
   } catch (error: unknown) {
     const uniqueConflict = isUniqueConstraintError(error);

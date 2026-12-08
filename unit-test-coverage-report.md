@@ -6,10 +6,10 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 
 | Overall | Coverage |
 | --- | ---: |
-| statements | 99.31% (102991/103704) |
-| branches | 93.78% (23644/25211) |
-| functions | 98.60% (2047/2076) |
-| lines | 99.31% (102991/103704) |
+| statements | 99.33% (105303/106006) |
+| branches | 93.79% (23954/25540) |
+| functions | 98.60% (2053/2082) |
+| lines | 99.33% (105303/106006) |
 
 | File | Statements | Branches | Functions | Lines | Gate |
 | --- | ---: | ---: | ---: | ---: | :---: |
@@ -28,16 +28,16 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/app/(app)/boq/page.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/boq/standard-library/page.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/boq/studio/page.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
-| `src/app/(app)/boq/studio/page.tsx` | 98.87% | 90.97% | 96.34% | 98.87% | PASS |
+| `src/app/(app)/boq/studio/page.tsx` | 98.89% | 91.12% | 97.56% | 98.89% | PASS |
 | `src/app/(app)/boq/upload/page.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/boq/upload/page.tsx` | 100.00% | 94.80% | 90.90% | 100.00% | PASS |
 | `src/app/(app)/budget/cost-centres/page.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
-| `src/app/(app)/budget/page.tsx` | 99.74% | 90.79% | 100.00% | 99.74% | PASS |
+| `src/app/(app)/budget/page.tsx` | 99.75% | 91.69% | 100.00% | 99.75% | PASS |
 | `src/app/(app)/budget/project/page.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/budget/status/page.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/budget/transactions/page.tsx` | 100.00% | 92.30% | 95.00% | 100.00% | PASS |
 | `src/app/(app)/budget/vs-actual/page.tsx` | 100.00% | 92.59% | 100.00% | 100.00% | PASS |
-| `src/app/(app)/cost-centres/page.tsx` | 99.42% | 92.78% | 100.00% | 99.42% | PASS |
+| `src/app/(app)/cost-centres/page.tsx` | 99.42% | 91.66% | 100.00% | 99.42% | PASS |
 | `src/app/(app)/dashboard/page.tsx` | 98.97% | 90.84% | 98.57% | 98.97% | PASS |
 | `src/app/(app)/error.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/finance/budget-approvals/page.tsx` | 98.05% | 91.60% | 96.15% | 98.05% | PASS |
@@ -55,7 +55,7 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/app/(app)/procurement/negotiations/page.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/procurement/page.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/procurement/ppos/page.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
-| `src/app/(app)/procurement/ppos/page.tsx` | 100.00% | 95.43% | 100.00% | 100.00% | PASS |
+| `src/app/(app)/procurement/ppos/page.tsx` | 100.00% | 94.38% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/procurement/quotes/page.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/procurement/rate-cards/page.tsx` | 99.47% | 94.54% | 100.00% | 99.47% | PASS |
 | `src/app/(app)/procurement/rfqs/[id]/page.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
@@ -65,11 +65,11 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/app/(app)/procurement/rfqs/page.tsx` | 100.00% | 97.50% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/procurement/vendors/[id]/page.tsx` | 99.23% | 90.59% | 100.00% | 99.23% | PASS |
 | `src/app/(app)/procurement/vendors/page.tsx` | 99.45% | 91.70% | 98.61% | 99.45% | PASS |
-| `src/app/(app)/projects/[id]/page.tsx` | 99.06% | 96.85% | 90.00% | 99.06% | PASS |
+| `src/app/(app)/projects/[id]/page.tsx` | 99.07% | 96.89% | 90.00% | 99.07% | PASS |
 | `src/app/(app)/projects/new/page.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
-| `src/app/(app)/projects/new/page.tsx` | 100.00% | 96.77% | 95.45% | 100.00% | PASS |
+| `src/app/(app)/projects/new/page.tsx` | 100.00% | 92.50% | 95.45% | 100.00% | PASS |
 | `src/app/(app)/projects/page.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
-| `src/app/(app)/projects/page.tsx` | 99.71% | 95.77% | 100.00% | 99.71% | PASS |
+| `src/app/(app)/projects/page.tsx` | 99.46% | 93.68% | 100.00% | 99.46% | PASS |
 | `src/app/(app)/vendor-portal/auctions/[id]/page.tsx` | 99.29% | 90.22% | 100.00% | 99.29% | PASS |
 | `src/app/(app)/vendor-portal/auctions/page.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/vendor-portal/dashboard/page.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
@@ -77,7 +77,7 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/app/(app)/vendor-portal/ppos/page.tsx` | 99.43% | 90.78% | 100.00% | 99.43% | PASS |
 | `src/app/(app)/vendor-portal/profile/page.tsx` | 100.00% | 98.33% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/vendor-portal/rate-cards/page.tsx` | 100.00% | 94.95% | 100.00% | 100.00% | PASS |
-| `src/app/(app)/vendor-portal/rfqs/[id]/page.tsx` | 99.43% | 94.91% | 100.00% | 99.43% | PASS |
+| `src/app/(app)/vendor-portal/rfqs/[id]/page.tsx` | 99.43% | 94.89% | 100.00% | 99.43% | PASS |
 | `src/app/(app)/vendor-portal/rfqs/page.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/vendor-portal/rfqs/page.tsx` | 99.70% | 98.30% | 100.00% | 99.70% | PASS |
 | `src/app/api/actual-costs/route.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
@@ -156,9 +156,9 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/app/api/budgets/transactions/route.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/api/budgets/transactions/route.ts` | 100.00% | 98.95% | 100.00% | 100.00% | PASS |
 | `src/app/api/cost-centres/[id]/route.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
-| `src/app/api/cost-centres/[id]/route.ts` | 97.75% | 92.79% | 100.00% | 97.75% | PASS |
+| `src/app/api/cost-centres/[id]/route.ts` | 98.08% | 94.16% | 100.00% | 98.08% | PASS |
 | `src/app/api/cost-centres/route.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
-| `src/app/api/cost-centres/route.ts` | 99.37% | 95.86% | 100.00% | 99.37% | PASS |
+| `src/app/api/cost-centres/route.ts` | 99.66% | 93.47% | 100.00% | 99.66% | PASS |
 | `src/app/api/dashboard/route.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/api/dashboard/route.ts` | 99.85% | 90.61% | 100.00% | 99.85% | PASS |
 | `src/app/api/financial/budget-vs-actual/route.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
@@ -199,7 +199,7 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/app/api/procurement/ppos/[id]/vendor-accept/route.ts` | 100.00% | 94.11% | 100.00% | 100.00% | PASS |
 | `src/app/api/procurement/ppos/[id]/vendor-issue/route.ts` | 100.00% | 95.74% | 100.00% | 100.00% | PASS |
 | `src/app/api/procurement/ppos/route.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
-| `src/app/api/procurement/ppos/route.ts` | 97.34% | 91.84% | 100.00% | 97.34% | PASS |
+| `src/app/api/procurement/ppos/route.ts` | 97.48% | 92.05% | 100.00% | 97.48% | PASS |
 | `src/app/api/procurement/ppos/vendor-action.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/api/procurement/quotes/route.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/api/procurement/quotes/route.ts` | 95.81% | 90.13% | 100.00% | 95.81% | PASS |
@@ -246,9 +246,9 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/app/api/projects/[id]/documents/[documentId]/route.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/api/projects/[id]/documents/route.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/api/projects/[id]/documents/route.ts` | 100.00% | 96.36% | 100.00% | 100.00% | PASS |
-| `src/app/api/projects/[id]/route.ts` | 91.90% | 95.34% | 100.00% | 91.90% | PASS |
+| `src/app/api/projects/[id]/route.ts` | 99.06% | 96.96% | 100.00% | 99.06% | PASS |
 | `src/app/api/projects/route.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
-| `src/app/api/projects/route.ts` | 98.19% | 91.48% | 100.00% | 98.19% | PASS |
+| `src/app/api/projects/route.ts` | 98.63% | 93.60% | 100.00% | 98.63% | PASS |
 | `src/app/api/vendor-portal/me/route.ts` | 100.00% | 97.14% | 100.00% | 100.00% | PASS |
 | `src/app/api/vendor-portal/ppos/route.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/api/vendor-portal/ppos/route.ts` | 100.00% | 96.66% | 100.00% | 100.00% | PASS |
@@ -370,7 +370,7 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/lib/pr-line-pagination.ts` | 100.00% | 95.65% | 100.00% | 100.00% | PASS |
 | `src/lib/pr-line-selection.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/lib/prisma.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
-| `src/lib/prisma.ts` | 100.00% | 90.00% | 100.00% | 100.00% | PASS |
+| `src/lib/prisma.ts` | 100.00% | 92.30% | 100.00% | 100.00% | PASS |
 | `src/lib/procurement-demo-data.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/lib/procurement-demo-data.ts` | 100.00% | 97.75% | 100.00% | 100.00% | PASS |
 | `src/lib/project-auth.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |

@@ -99,7 +99,15 @@ describe('procurement PPO performance register', () => {
   it('renders the project register, searches all references, and filters every rating tab', async () => {
     render(<PposDeskPage />);
     expect(await screen.findByText('PPO-001')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: uiStringPattern(UI_STRINGS.common.projectBudget) })).toHaveAttribute('href', '/budget');
     expect(screen.getByRole('heading', { name: uiStringPattern(UI_STRINGS.appAppProcurementPposPage.pPOVendorPerformanceRating) })).toBeInTheDocument();
+    const allOrdersTab = screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppProcurementPposPage.allOrders, "", false) });
+    const actionRequiredTab = screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppProcurementPposPage.actionRequired, "", false) });
+    expect(allOrdersTab).toHaveClass('btn', 'btn-primary');
+    expect(actionRequiredTab).toHaveClass('btn', 'btn-secondary');
+    const searchInput = screen.getByPlaceholderText(uiStringPattern(UI_STRINGS.appAppProcurementPposPage.searchPPOVendorOrProject));
+    expect(searchInput).toHaveClass('input-field');
+    expect(searchInput).toHaveStyle({ paddingLeft: '36px', height: '38px' });
     expect(screen.getAllByText('(4.1/5)').length).toBeGreaterThan(0);
     expect(screen.getAllByText(uiStringPattern(UI_STRINGS.common.approved)).length).toBeGreaterThan(0);
     expect(screen.getByText(uiStringPattern(UI_STRINGS.common.returnedForCorrection))).toBeInTheDocument();
@@ -114,6 +122,11 @@ describe('procurement PPO performance register', () => {
     expect(screen.getByText('PPO-002')).toBeInTheDocument();
     expect(screen.queryByText('PPO-001')).not.toBeInTheDocument();
     fireEvent.click(within(screen.getByText('PPO-002').closest('tr')!).getByRole('button', { name: uiStringPattern(interpolateUiString(UI_STRINGS.common.currencyToLocaleString, {"currency":"Resume","toLocaleString":"Draft"})) }));
+    const rateModalOverlay = document.querySelector('.fixed.inset-0') as HTMLElement;
+    expect(rateModalOverlay).toHaveStyle({ zIndex: '1000', padding: '28px 20px' });
+    expect(within(rateModalOverlay).getByText('North Plant')).toHaveStyle({ whiteSpace: 'normal', overflowWrap: 'anywhere' });
+    const criteriaTableWrapper = screen.getAllByRole('table').pop()!.parentElement as HTMLElement;
+    expect(criteriaTableWrapper).toHaveStyle({ maxHeight: '340px', overflowY: 'auto' });
     expect(screen.getByPlaceholderText(uiStringPattern(UI_STRINGS.appAppProcurementPposPage.observationsOnMaterialsFinishesDefectsAndTestCertificates))).toHaveValue('');
     expect(screen.getAllByRole('combobox')).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.common.close) }));
@@ -138,6 +151,35 @@ describe('procurement PPO performance register', () => {
     expect(screen.getByText(uiStringPattern(UI_STRINGS.appAppProcurementPposPage.noPPORecordsMatchingThisFilter))).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppProcurementPposPage.resetFilters) }));
     expect(screen.getByText('PPO-001')).toBeInTheDocument();
+  });
+
+  it('links Project Budget directly to the single project when all loaded PPOs share one project', async () => {
+    responseData = {
+      ppos: [
+        order('101', { projectId: 'proj-alpha', project: { id: 'proj-alpha', name: 'Alpha Store', projectCode: 'CPX-P-000001' } }),
+        order('102', { project: { id: 'proj-alpha', name: 'Alpha Store', projectCode: 'CPX-P-000001' } }),
+      ],
+      currentUserRole: 'PROJECT_USER',
+      isProcurementUser: false,
+    };
+    setApi();
+    const singleProjectView = render(<PposDeskPage />);
+    expect(await screen.findByText('PPO-101')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: uiStringPattern(UI_STRINGS.common.projectBudget) })).toHaveAttribute('href', '/budget?projectId=proj-alpha');
+    singleProjectView.unmount();
+
+    responseData = {
+      ppos: [
+        order('201', { projectId: 'proj-alpha', project: { id: 'proj-alpha', name: 'Alpha', projectCode: 'CPX-P-000001' } }),
+        order('202', { projectId: 'proj-beta', project: { id: 'proj-beta', name: 'Beta', projectCode: 'CPX-P-000002' } }),
+      ],
+      currentUserRole: 'PROJECT_USER',
+      isProcurementUser: false,
+    };
+    setApi();
+    render(<PposDeskPage />);
+    expect(await screen.findByText('PPO-201')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: uiStringPattern(UI_STRINGS.common.projectBudget) })).toHaveAttribute('href', '/budget');
   });
 
   it('appends later PPO pages without losing loaded orders', async () => {
@@ -209,9 +251,24 @@ describe('procurement PPO performance register', () => {
     expect(await screen.findByRole('heading', { name: uiStringPattern(UI_STRINGS.appAppProcurementPposPage.procurementPurchaseOrdersPPO) })).toBeInTheDocument();
     expect(screen.queryByPlaceholderText(uiStringPattern(UI_STRINGS.appAppProcurementPposPage.searchPPOVendorOrProject))).not.toBeInTheDocument();
     await screen.findByText('PPO-005');
+    const rfqRow = screen.getByText('PPO-001').closest('tr')!;
+    expect(within(rfqRow).getByRole('link', { name: 'RFQ-100' })).toHaveAttribute('href', '/procurement/rfqs/rfq-1');
+    expect(within(rfqRow).getByRole('link', { name: uiStringPattern(UI_STRINGS.appAppProcurementPposPage.order) })).toHaveAttribute('href', '/procurement/rfqs/rfq-1?tab=awarding');
     const row = screen.getByText('PPO-005').closest('tr')!;
+    expect(within(row).queryByRole('link', { name: uiStringPattern(UI_STRINGS.appAppProcurementPposPage.order) })).not.toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button', { name: uiStringPattern(interpolateUiString(UI_STRINGS.common.currencyToLocaleString, {"currency":"View","toLocaleString":"Rating"})) }));
     expect(screen.getByText(uiStringPattern(UI_STRINGS.common.pPOPerformanceAssessmentDetail))).toBeInTheDocument();
+    const viewOverlay = document.querySelector('.fixed.inset-0') as HTMLElement;
+    expect(viewOverlay).toHaveStyle({ zIndex: '1000', padding: '28px 20px' });
+    const breakdownHeading = screen.getByText(uiStringPattern(UI_STRINGS.appAppProcurementPposPage.criteriaScoreBreakdown));
+    const breakdownCard = breakdownHeading.parentElement as HTMLElement;
+    expect(breakdownCard).toHaveStyle({ flexShrink: '0' });
+    expect(breakdownHeading.nextElementSibling as HTMLElement).toHaveStyle({ maxHeight: '176px', overflowY: 'auto' });
+    expect(screen.getByText(uiStringPattern(UI_STRINGS.appAppProcurementPposPage.quality30))).toBeInTheDocument();
+    expect(screen.getByText(uiStringPattern(UI_STRINGS.appAppProcurementPposPage.delivery25))).toBeInTheDocument();
+    expect(screen.getByText(uiStringPattern(UI_STRINGS.appAppProcurementPposPage.commercial20))).toBeInTheDocument();
+    expect(screen.getByText(uiStringPattern(UI_STRINGS.appAppProcurementPposPage.responsiveness15))).toBeInTheDocument();
+    expect(screen.getByText(uiStringPattern(UI_STRINGS.appAppProcurementPposPage.documentation10))).toBeInTheDocument();
     expect(screen.getByText('Approved after review')).toBeInTheDocument();
     expect(screen.getByText(uiStringPattern(UI_STRINGS.appAppApprovalsVendorRatingsPage.approvedByNameOnDate))).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.common.close) }));
@@ -221,6 +278,95 @@ describe('procurement PPO performance register', () => {
     expect(screen.queryByText(uiStringPattern(UI_STRINGS.appAppProcurementPposPage.projectApproverComments))).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.common.close) }));
 
+  });
+
+  it('opens purchase order details for project users when clicking Order instead of navigating to restricted RFQs', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url === '/api/procurement/ppos?ppoId=001') {
+        return Promise.resolve(apiReply({
+          ppo: {
+            ...allOrders[1],
+            title: 'Electrical Works Order',
+            costCentre: { code: 'CC-01', name: 'Fitout Store' },
+            deliveryTerms: 'Site delivery within 15 days',
+            paymentTerms: 'Net 45 days after inspection',
+            lines: [
+              {
+                id: 'line-1',
+                lineNumber: 'PO-L1',
+                itemDescription: 'Armoured Copper Cable',
+                specification: '4C x 16 sqmm',
+                uom: 'MTR',
+                orderedQuantity: 50,
+                orderedUnitRate: 20,
+                taxAmount: 180,
+                totalOrderValue: 1180,
+              },
+              {
+                id: 'line-2',
+                lineNumber: '',
+                itemDescription: 'Cable Gland Pack',
+                specification: null,
+                uom: 'SET',
+                orderedQuantity: 10,
+                orderedUnitRate: 0,
+                taxAmount: 0,
+                orderedAmount: 500,
+                totalOrderValue: 0,
+              },
+            ],
+          },
+        }));
+      }
+      if (url === '/api/procurement/ppos?ppoId=002') {
+        return Promise.resolve(apiReply({ error: 'Order detail access blocked' }, false));
+      }
+      if (url === '/api/procurement/ppos?ppoId=004') {
+        return Promise.resolve(apiReply({}, false));
+      }
+      if (url === '/api/procurement/ppos?ppoId=005') {
+        return Promise.reject(new Error('Order fetch offline'));
+      }
+      if (url === '/api/procurement/ppos?ppoId=006') {
+        return Promise.resolve(apiReply({ ppo: { ...allOrders[6], costCentre: { code: 'CC-06' }, lines: [] } }));
+      }
+      return Promise.resolve(apiReply({ ppos: allOrders, currentUserRole: 'PROJECT_USER', isProcurementUser: false }));
+    });
+    render(<PposDeskPage />);
+    await screen.findByText('PPO-001');
+
+    const firstRow = screen.getByText('PPO-001').closest('tr')!;
+    expect(within(firstRow).queryByRole('link', { name: 'RFQ-100' })).not.toBeInTheDocument();
+    expect(within(firstRow).queryByRole('link', { name: uiStringPattern(UI_STRINGS.appAppProcurementPposPage.order) })).not.toBeInTheDocument();
+
+    fireEvent.click(within(firstRow).getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppProcurementPposPage.order) }));
+    expect(screen.getByText(uiStringPattern(UI_STRINGS.appAppProcurementPposPage.purchaseOrderDetails))).toBeInTheDocument();
+    expect(await screen.findByText('Armoured Copper Cable', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByText('4C x 16 sqmm')).toBeInTheDocument();
+    expect(screen.getByText('Site delivery within 15 days')).toBeInTheDocument();
+    expect(screen.getByText('Net 45 days after inspection')).toBeInTheDocument();
+    expect(screen.getByText('Fitout Store')).toBeInTheDocument();
+    const orderLinesWrapper = screen.getAllByRole('table').pop()!.parentElement as HTMLElement;
+    expect(orderLinesWrapper).toHaveStyle({ maxHeight: '280px', overflowY: 'auto' });
+    fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.common.close) }));
+    await waitFor(() => expect(screen.queryByText(uiStringPattern(UI_STRINGS.appAppProcurementPposPage.purchaseOrderDetails))).not.toBeInTheDocument());
+
+    fireEvent.click(within(screen.getByText('PPO-002').closest('tr')!).getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppProcurementPposPage.order) }));
+    expect(await screen.findByText('Order detail access blocked', {}, { timeout: 4000 })).toBeInTheDocument();
+    fireEvent.click(within(document.querySelector('.fixed.inset-0') as HTMLElement).getAllByRole('button')[0]);
+
+    fireEvent.click(within(screen.getByText('PPO-004').closest('tr')!).getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppProcurementPposPage.order) }));
+    expect(await screen.findByText(uiStringPattern(UI_STRINGS.common.userMessages.failedToLoadPurchaseOrders), {}, { timeout: 4000 })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.common.close) }));
+
+    fireEvent.click(within(screen.getByText('PPO-005').closest('tr')!).getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppProcurementPposPage.order) }));
+    expect(await screen.findByText('Order fetch offline', {}, { timeout: 4000 })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.common.close) }));
+
+    fireEvent.click(within(screen.getByText('PPO-006').closest('tr')!).getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppProcurementPposPage.order) }));
+    expect(await screen.findByText(uiStringPattern(UI_STRINGS.appAppProcurementPposPage.noOrderLineItemsRecorded), {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByText('CC-06')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.common.close) }));
   });
 
   it('handles missing rating APIs, failed responses, missing error text, and network exceptions', async () => {

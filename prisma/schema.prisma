@@ -49,6 +49,7 @@ model Tenant {
   quotes      Quote[]
   ppos        Ppo[]
   costCentres         CostCentre[]
+  tenantCostCentres   TenantCostCentre[]
   standardBoqItems    StandardBoqItem[]
   budgets             Budget[]
   budgetContributions BudgetContribution[]
@@ -131,6 +132,7 @@ model Project {
   country         String?  @default("India")
   areaSqFt        Float?
   costCentre      String?
+  costCentreId    String?
   projectOwner    String?
   budget          Float?
   currency        String?  @default("INR")
@@ -146,6 +148,7 @@ model Project {
   updatedBy       String?
 
   tenant          Tenant   @relation(fields: [tenantId], references: [id])
+  costCentreMaster TenantCostCentre? @relation(fields: [costCentreId], references: [id])
   team            ProjectTeam[]
   boqs            Boq[]
   documents       ProjectDocument[]
@@ -161,6 +164,7 @@ model Project {
   actualCosts         ActualCostTransaction[]
 
   @@unique([tenantId, projectCode])
+  @@index([costCentreId], map: "projects_costCentreId_idx")
   @@map("projects")
 }
 
@@ -1033,10 +1037,34 @@ model ActualCostTransaction {
 // ============================================================
 // COST CENTRES
 // ============================================================
+model TenantCostCentre {
+  id              String   @id @default(uuid())
+  tenantId        String
+  code            String   // CC-001, CC-002...
+  name            String   // Retail Store Fitout, Kitchen / F&B, etc.
+  description     String?
+  areaSqFt        Float?
+  location        String?
+  floorZone       String?
+  status          String   @default("ACTIVE") // ACTIVE, INACTIVE, COMPLETED
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  createdBy       String
+
+  tenant          Tenant       @relation(fields: [tenantId], references: [id])
+  projects        Project[]
+  costCentres     CostCentre[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId], map: "tenant_cost_centres_tenantId_idx")
+  @@map("tenant_cost_centres")
+}
+
 model CostCentre {
   id              String   @id @default(uuid())
   tenantId        String
   projectId       String
+  tenantCostCentreId String?
   code            String   // CC-001, CC-002...
   name            String   // Retail Store Fitout, Kitchen / F&B, etc.
   description     String?
@@ -1048,8 +1076,9 @@ model CostCentre {
   updatedAt       DateTime @updatedAt
   createdBy       String
 
-  tenant          Tenant   @relation(fields: [tenantId], references: [id])
-  project         Project  @relation(fields: [projectId], references: [id])
+  tenant           Tenant   @relation(fields: [tenantId], references: [id])
+  project          Project  @relation(fields: [projectId], references: [id])
+  tenantCostCentre TenantCostCentre? @relation(fields: [tenantCostCentreId], references: [id])
   boqs            Boq[]
   boqRevisions    BoqRevision[]
   budgets         Budget[]
@@ -1062,6 +1091,7 @@ model CostCentre {
 
   @@unique([tenantId, projectId, code])
   @@index([projectId], map: "cost_centres_projectId_idx")
+  @@index([tenantCostCentreId], map: "cost_centres_tenantCostCentreId_idx")
   @@map("cost_centres")
 }
 

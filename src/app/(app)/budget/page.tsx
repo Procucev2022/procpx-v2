@@ -90,17 +90,43 @@ function ProjectBudgetContent() {
       if (res.ok) {
         const pData = await res.json();
         const list = pData.data || pData || [];
-        setProjects(list);
-
         const paramProj = searchParams?.get('projectId');
-        const initialProjId = (paramProj && list.find((p: any) => p.id === paramProj))
-          ? paramProj
-          : (list.length > 0 ? list[0].id : '');
+        let resolvedList = list;
+        let initialProjId = '';
 
+        if (paramProj) {
+          if (list.some((p: any) => p.id === paramProj)) {
+            initialProjId = paramProj;
+          } else if ((pData.total ?? list.length) > list.length) {
+            try {
+              const detailRes = await fetch(`/api/projects/${encodeURIComponent(paramProj)}`);
+              if (detailRes.ok) {
+                const detailJson = await detailRes.json();
+                const detailProject = detailJson?.data || detailJson;
+                if (detailProject?.id) {
+                  resolvedList = [detailProject, ...list];
+                  initialProjId = detailProject.id;
+                }
+              }
+            } catch {
+              // Fall back to the first accessible project if deep-linked lookup fails
+            }
+          }
+        }
+
+        if (!initialProjId && resolvedList.length > 0) {
+          initialProjId = resolvedList[0].id;
+        }
+
+        setProjects(resolvedList);
         setSelectedProjectId(initialProjId);
+        if (!initialProjId) setLoading(false);
+      } else {
+        setLoading(false);
       }
     } catch (e) {
       console.error(e);
+      setLoading(false);
     }
   };
 
@@ -179,9 +205,22 @@ function ProjectBudgetContent() {
           setSelectedCostCentreId('');
         }
       } else {
-        setErrorMessage(UI_STRINGS.appAppBudgetPage.failedToLoadProjectBudgetData);
+        const errJson = await res.json().catch(() => null);
+        if (!append) {
+          setData(null);
+          setSelectedCostCentreId('');
+        }
+        setErrorMessage(
+          typeof errJson?.error === 'string' && errJson.error.trim()
+            ? errJson.error
+            : UI_STRINGS.appAppBudgetPage.failedToLoadProjectBudgetData,
+        );
       }
     } catch (e: any) {
+      if (!append) {
+        setData(null);
+        setSelectedCostCentreId('');
+      }
       setErrorMessage(interpolateUiString(UI_STRINGS.common.value1, { "value1": e.message || UI_STRINGS.common.userMessages.errorLoadingBudgetData }));
     } finally {
       setLoading(false);

@@ -60,11 +60,47 @@ export async function GET(req: NextRequest) {
 
   const startedAt = Date.now();
   const { searchParams } = new URL(req.url);
+  const ppoId = searchParams.get('ppoId')?.trim();
   const rfqId = searchParams.get('rfqId');
   const projectId = searchParams.get('projectId');
   const { page, pageSize, skip } = getListPageWindow(searchParams);
   try {
     const projectAccessFilter = await getUserProjectAccessFilter(ctx.userId, ctx.role, ctx.tenantId);
+    if (ppoId) {
+      const ppo = await prisma.ppo.findFirst({
+        where: {
+          id: ppoId,
+          tenantId: ctx.tenantId,
+          ...(projectAccessFilter ? { project: { is: projectAccessFilter } } : {}),
+        },
+        include: {
+          project: { select: { id: true, name: true, projectCode: true } },
+          costCentre: { select: { id: true, code: true, name: true } },
+          vendor: { select: { id: true, name: true, code: true } },
+          rfq: {
+            select: {
+              id: true,
+              rfqNumber: true,
+              packageName: true,
+              boqRevision: {
+                select: { id: true, revisionCode: true, boq: { select: { id: true, boqCode: true } } },
+              },
+            },
+          },
+          lines: {
+            orderBy: [{ lineNumber: 'asc' }, { id: 'asc' }],
+            take: MAX_PPO_CREATE_LINES,
+          },
+        },
+      });
+      if (!ppo) {
+        return apiError(UI_STRINGS.common.purchaseOrderNotFoundOrAccessDenied, 404, {
+          route: '/api/procurement/ppos',
+          method: 'GET',
+        });
+      }
+      return apiSuccess({ ppo });
+    }
     const where: Record<string, unknown> = {
       tenantId: ctx.tenantId,
       ...(projectAccessFilter ? { project: { is: projectAccessFilter } } : {}),

@@ -26,6 +26,7 @@ export const INITIAL_PROJECT_FORM: ProjectFormState = {
   country: 'India',
   areaSqFt: '',
   costCentre: '',
+  costCentreId: '',
   projectOwner: '',
   budget: '',
   currency: 'INR',

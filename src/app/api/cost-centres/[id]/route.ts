@@ -13,6 +13,8 @@ import {
   COST_CENTRE_UPDATE_FAILED_EVENT,
   COST_CENTRE_UPDATE_IF_CURRENT_SQL,
   COST_CENTRE_UPDATE_RECOVERED_EVENT,
+  TENANT_COST_CENTRE_AUDIT_AFTER_UPDATE_SQL,
+  TENANT_COST_CENTRE_UPDATE_IF_CURRENT_SQL,
 } from './route.constants';
 
 
@@ -82,7 +84,44 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     },
   });
 
-  if (!cc) return apiError(UI_STRINGS.appApiCostCentresIdRoute.costCentreNotFound, 404, { route: '/api/cost-centres/[id]', method: 'GET' });
+  if (!cc) {
+    const master = await prisma.tenantCostCentre?.findFirst({
+      where: { id, tenantId: ctx.tenantId },
+      include: {
+        costCentres: {
+          take: pageSize,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          include: {
+            project: { select: { id: true, projectCode: true, name: true } },
+            budgets: true,
+          },
+        },
+        _count: { select: { costCentres: true } },
+      },
+    });
+    if (!master) {
+      return apiError(UI_STRINGS.appApiCostCentresIdRoute.costCentreNotFound, 404, { route: '/api/cost-centres/[id]', method: 'GET' });
+    }
+    const budgets = master.costCentres.flatMap((linked) => linked.budgets || []);
+    const totalBudget = budgets.reduce((sum, b) => sum + (b.totalAmount || 0), 0);
+    const approvedBudget = budgets.reduce((sum, b) => sum + (b.approvedAmount || 0), 0);
+    const ratePerSqFt = master.areaSqFt && master.areaSqFt > 0 ? approvedBudget / master.areaSqFt : null;
+    const primary = master.costCentres[0] || null;
+    return apiSuccess({
+      ...master,
+      tenantCostCentreId: master.id,
+      projectId: primary?.projectId || null,
+      project: primary?.project || null,
+      budgets,
+      budgetContributions: [],
+      budgetTransactions: [],
+      prs: [],
+      boqs: [],
+      totalBudget,
+      approvedBudget,
+      ratePerSqFt: ratePerSqFt !== null ? Math.round(ratePerSqFt * 100) / 100 : null,
+    });
+  }
 
   const totalBudget = cc.budgets.reduce((sum, b) => sum + (b.totalAmount || 0), 0);
   const approvedBudget = cc.budgets.reduce((sum, b) => sum + (b.approvedAmount || 0), 0);
@@ -149,10 +188,15 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   let updatedAt: Date | null = null;
   let updatedValues: Record<string, unknown> | null = null;
   let oldValue: Record<string, unknown> | null = null;
+  let isTenantMaster = false;
   try {
-    const existing = await prisma.costCentre.findFirst({
+    const projectCostCentre = await prisma.costCentre.findFirst({
       where: { id, tenantId: ctx.tenantId },
     });
+    const existing = projectCostCentre || await prisma.tenantCostCentre?.findFirst({
+      where: { id, tenantId: ctx.tenantId },
+    });
+    isTenantMaster = !projectCostCentre && Boolean(existing);
     if (!existing) return apiError(UI_STRINGS.appApiCostCentresIdRoute.costCentreNotFound, 404);
 
     const parsedBody: unknown = await req.json().catch(() => null);
@@ -205,12 +249,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const results = await writeD1BatchAtomically([
       {
-        sql: COST_CENTRE_UPDATE_IF_CURRENT_SQL,
+        sql: isTenantMaster ? TENANT_COST_CENTRE_UPDATE_IF_CURRENT_SQL : COST_CENTRE_UPDATE_IF_CURRENT_SQL,
         values: [name, description, areaSqFt, location, floorZone, status, updatedAt,
           id, ctx.tenantId, expectedUpdatedAt],
       },
       {
-        sql: COST_CENTRE_AUDIT_AFTER_UPDATE_SQL,
+        sql: isTenantMaster ? TENANT_COST_CENTRE_AUDIT_AFTER_UPDATE_SQL : COST_CENTRE_AUDIT_AFTER_UPDATE_SQL,
         values: [auditId, ctx.tenantId, ctx.userId, auditDescription, JSON.stringify(oldValue),
           JSON.stringify(updatedValues), req.headers.get('user-agent'), updatedAt, id, ctx.tenantId],
       },
@@ -225,9 +269,11 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     if (auditId && updatedAt && expectedUpdatedAt && updatedValues && oldValue) {
       try {
         const [current, audit] = await Promise.all([
-          prisma.costCentre.findFirst({
-            where: { id, tenantId: ctx.tenantId },
-          }),
+          isTenantMaster
+            ? prisma.tenantCostCentre.findFirst({ where: { id, tenantId: ctx.tenantId } })
+            : prisma.costCentre.findFirst({
+              where: { id, tenantId: ctx.tenantId },
+            }),
           prisma.auditLog.findFirst({ where: { id: auditId, tenantId: ctx.tenantId }, select: { id: true } }),
         ]);
         const persistedAt = current?.updatedAt instanceof Date ? current.updatedAt : new Date(String(current?.updatedAt || ''));
