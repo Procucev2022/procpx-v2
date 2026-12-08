@@ -10,6 +10,7 @@ import { UI_STRINGS } from "@/lib/ui-strings.constants";
 import { logEvent, writeStructuredLog } from '../src/lib/observability/server-logger';
 import {
   PROJECT_INSERT_IF_CODE_AVAILABLE_SQL,
+  PROJECT_MATERIALIZE_COST_CENTRE_SQL,
   PROJECT_NORMALIZED_NAME_EXISTS_SQL,
   AUDIT_LOG_INSERT_AFTER_CHANGE_SQL,
 } from '../src/lib/d1-batch.constants';
@@ -19,6 +20,7 @@ jest.mock('../src/lib/prisma', () => ({
   prisma: {
     actualCostTransaction: { findMany: jest.fn(), findFirst: jest.fn(), count: jest.fn(), create: jest.fn() },
     project: { count: jest.fn(), findMany: jest.fn(), findFirst: jest.fn(), create: jest.fn() },
+    tenantCostCentre: { findFirst: jest.fn() },
     auditLog: { create: jest.fn() },
   },
 }));
@@ -225,6 +227,7 @@ describe('project listing and creation', () => {
     jest.clearAllMocks();
     auth.mockResolvedValue(context);
     isContext.mockReturnValue(true);
+    projectAccessFilter.mockResolvedValue(null);
     batchWrite.mockReset().mockImplementation(async (statements: Array<{ values: unknown[] }>) => [
       { results: [{ id: statements[0].values[0], projectCode: statements[0].values[2] }], meta: { changes: 1 } },
       { meta: { changes: 1 } },
@@ -244,6 +247,33 @@ describe('project listing and creation', () => {
     expect(db.project.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { tenantId: 'tenant-1', OR: [{ name: { contains: UI_STRINGS.appAppBoqStudioPage.retail } }, { projectCode: { contains: UI_STRINGS.appAppBoqStudioPage.retail } }, { city: { contains: UI_STRINGS.appAppBoqStudioPage.retail } }], status: UI_STRINGS.common.aCTIVE, sector: 'RETAIL' },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: 5, take: 5, include: expect.objectContaining({ boqs: expect.any(Object), _count: { select: { team: true } } }),
+    }));
+
+    const accessScope = { OR: [{ team: { some: { userId: 'user-1', active: true } } }] };
+    projectAccessFilter.mockResolvedValueOnce(accessScope);
+    db.project.count.mockResolvedValueOnce(1);
+    db.project.findMany.mockResolvedValueOnce([{ id: 'assigned-1' }]);
+    await expect(listProjects(request('http://localhost/api/projects'))).resolves.toMatchObject({
+      ok: true, data: { data: [{ id: 'assigned-1' }], total: 1 }, status: 200,
+    });
+    expect(db.project.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { tenantId: 'tenant-1', AND: [accessScope] },
+    }));
+
+    projectAccessFilter.mockResolvedValueOnce(accessScope);
+    db.project.count.mockResolvedValueOnce(1);
+    db.project.findMany.mockResolvedValueOnce([{ id: 'assigned-1' }]);
+    await expect(listProjects(request('http://localhost/api/projects?search=Retail'))).resolves.toMatchObject({
+      ok: true, data: { data: [{ id: 'assigned-1' }], total: 1 }, status: 200,
+    });
+    expect(db.project.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: {
+        tenantId: 'tenant-1',
+        AND: [
+          accessScope,
+          { OR: [{ name: { contains: UI_STRINGS.appAppBoqStudioPage.retail } }, { projectCode: { contains: UI_STRINGS.appAppBoqStudioPage.retail } }, { city: { contains: UI_STRINGS.appAppBoqStudioPage.retail } }] },
+        ],
+      },
     }));
     db.project.count.mockRejectedValueOnce(new Error('project read unavailable'));
     await expect(listProjects(request('http://localhost/api/projects'))).resolves.toEqual({
@@ -270,6 +300,9 @@ describe('project listing and creation', () => {
     await expect(createProject(request('http://localhost/api/projects', { name: '  ', sector: 'RETAIL', projectType: 'STORE' }))).resolves.toEqual({ ok: false, error: UI_STRINGS.common.projectNameIsRequired, status: 400 });
     await expect(createProject(request('http://localhost/api/projects', { name: 'Project', projectType: 'STORE' }))).resolves.toEqual({ ok: false, error: UI_STRINGS.common.sectorIsRequired, status: 400 });
     await expect(createProject(request('http://localhost/api/projects', { name: 'Project', sector: 'RETAIL' }))).resolves.toEqual({ ok: false, error: UI_STRINGS.common.projectTypeIsRequired, status: 400 });
+    await expect(createProject(request('http://localhost/api/projects', { name: 'Project', sector: 'RETAIL', projectType: 'STORE', costCentreId: 42 }))).resolves.toEqual({ ok: false, error: UI_STRINGS.common.invalidRequestBody, status: 400 });
+    db.tenantCostCentre.findFirst.mockResolvedValueOnce(null);
+    await expect(createProject(request('http://localhost/api/projects', { name: 'Project', sector: 'RETAIL', projectType: 'STORE', costCentreId: 'other-tenant-cc' }))).resolves.toEqual({ ok: false, error: UI_STRINGS.appApiProjectsRoute.selectedCostCentreNotFoundOrInaccessible, status: 404 });
   });
 
   it('generates the next unused project code and stores normalized project fields', async () => {
@@ -302,6 +335,36 @@ describe('project listing and creation', () => {
     expect(statements[1].values[5]).toBe(statements[0].values[0]);
     expect(db.project.create).not.toHaveBeenCalled();
     expect(audit).not.toHaveBeenCalled();
+
+    // Creating a project with a tenant-scoped Cost Centre selection materializes a project cost_centres row
+    db.project.findFirst.mockResolvedValueOnce({ projectCode: 'CPX-P-000008' });
+    db.tenantCostCentre.findFirst.mockResolvedValueOnce({ id: 'tcc-1', code: 'CC-RET-01', name: 'Retail Fitout' });
+    batchWrite.mockImplementationOnce(async (statements: Array<{ values: unknown[] }>) => [
+      { results: [{ id: statements[0].values[0], projectCode: statements[0].values[2] }], meta: { changes: 1 } },
+      { meta: { changes: 1 } },
+      { meta: { changes: 1 } },
+      { results: [], meta: { changes: 0 } },
+    ]);
+    await expect(createProject(request('http://localhost/api/projects', {
+      name: ' Flagship Store ', sector: 'RETAIL', projectType: 'FIT_OUT', costCentreId: 'tcc-1',
+    }))).resolves.toMatchObject({
+      ok: true,
+      status: 201,
+      data: expect.objectContaining({
+        projectCode: 'CPX-P-000009',
+        costCentre: 'CC-RET-01',
+        costCentreId: 'tcc-1',
+        costCentreMaster: { id: 'tcc-1', code: 'CC-RET-01', name: 'Retail Fitout' },
+      }),
+    });
+    expect(db.tenantCostCentre.findFirst).toHaveBeenCalledWith({
+      where: { id: 'tcc-1', tenantId: 'tenant-1' },
+      select: { id: true, code: true, name: true },
+    });
+    const linkedStatements = batchWrite.mock.calls.at(-1)![0] as Array<{ sql: string; values: unknown[] }>;
+    expect(linkedStatements).toHaveLength(4);
+    expect(linkedStatements[2].sql).toBe(PROJECT_MATERIALIZE_COST_CENTRE_SQL);
+    expect(linkedStatements[2].values).toContain('tcc-1');
   });
 
   it('retries code collisions and returns conflict after the retry limit', async () => {
@@ -367,5 +430,28 @@ describe('project listing and creation', () => {
     await expect(createProject(request('http://localhost/api/projects', { name: 'Project', sector: 'RETAIL', projectType: 'STORE' }))).resolves.toEqual({ ok: false, error: UI_STRINGS.common.userMessages.failedToCreateProject, status: 500 });
     db.project.findFirst.mockResolvedValueOnce({ projectCode: 'CPX-P-999999' });
     await expect(createProject(request('http://localhost/api/projects', { name: 'Project', sector: 'RETAIL', projectType: 'STORE' }))).resolves.toEqual({ ok: false, error: UI_STRINGS.common.userMessages.failedToCreateProject, status: 500 });
+
+    // Legacy malformed CPX-P-* codes (e.g. CPX-P-000NaN) fall back to highest valid 6-digit code
+    db.project.findFirst.mockResolvedValueOnce({ projectCode: 'CPX-P-000NaN' });
+    db.project.findMany.mockResolvedValueOnce([{ projectCode: 'CPX-P-000NaN' }, { projectCode: 'CPX-P-000007' }]);
+    batchWrite.mockImplementationOnce(async (statements: Array<{ values: unknown[] }>) => [
+      { results: [{ id: statements[0].values[0], projectCode: statements[0].values[2] }], meta: { changes: 1 } },
+      { meta: { changes: 1 } },
+    ]);
+    await expect(createProject(request('http://localhost/api/projects', {
+      name: 'Legacy Fallback Store', sector: 'RETAIL', projectType: 'STORE',
+    }))).resolves.toMatchObject({ ok: true, status: 201, data: { projectCode: 'CPX-P-000008' } });
+
+    db.project.findFirst.mockResolvedValueOnce({ projectCode: 'CPX-P-000NaN' });
+    db.project.findMany
+      .mockResolvedValueOnce(Array.from({ length: 500 }, () => ({ projectCode: 'CPX-P-000NaN' })))
+      .mockResolvedValueOnce([{ projectCode: 'CPX-P-000011' }]);
+    batchWrite.mockImplementationOnce(async (statements: Array<{ values: unknown[] }>) => [
+      { results: [{ id: statements[0].values[0], projectCode: statements[0].values[2] }], meta: { changes: 1 } },
+      { meta: { changes: 1 } },
+    ]);
+    await expect(createProject(request('http://localhost/api/projects', {
+      name: 'Paged Legacy Store', sector: 'RETAIL', projectType: 'STORE',
+    }))).resolves.toMatchObject({ ok: true, status: 201, data: { projectCode: 'CPX-P-000012' } });
   });
 });

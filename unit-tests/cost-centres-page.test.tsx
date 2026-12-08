@@ -28,12 +28,12 @@ const centres = [
     totalBudget: 600_000, ratePerSqFt: 500, status: 'ACTIVE',
   },
   {
-    id: 'cc-2', code: 'CC-STORE', name: 'Storage', description: '', project: null, projectId: 'project-2',
-    areaSqFt: 0, location: null, floorZone: null, approvedBudget: 0, totalBudget: 0, ratePerSqFt: 0, status: 'DRAFT',
+    id: 'cc-2', code: 'CC-STORE', name: 'Storage', description: '', project: null, projectId: null,
+    linkedProjectsCount: 0, areaSqFt: 0, location: null, floorZone: null, approvedBudget: 0, totalBudget: 0, ratePerSqFt: 0, status: 'DRAFT',
   },
   {
     id: 'cc-3', code: 'CC-OTHER', name: 'Other area', description: null, project: projects[1], projectId: 'project-2',
-    areaSqFt: 200, location: 'Chennai', floorZone: 'Level 3', approvedBudget: 100_000, totalBudget: 150_000,
+    linkedProjectsCount: 2, areaSqFt: 200, location: 'Chennai', floorZone: 'Level 3', approvedBudget: 100_000, totalBudget: 150_000,
     ratePerSqFt: 500, status: 'ACTIVE',
   },
 ];
@@ -103,6 +103,9 @@ describe('cost centres page', () => {
     await act(async () => resolveCentres(apiResponse(centres)));
     expect(await screen.findByText('North Electrical')).toBeInTheDocument();
     expect(screen.getByText('Storage')).toBeInTheDocument();
+    expect(screen.getByText(uiStringPattern(UI_STRINGS.appAppCostCentresPage.unassignedProject))).toBeInTheDocument();
+    expect(screen.getByText(uiStringPattern(UI_STRINGS.appAppCostCentresPage.availableForProjectCreation))).toBeInTheDocument();
+    expect(screen.getByText(interpolateUiString(UI_STRINGS.appAppCostCentresPage.plusCountMoreProjects, { count: 1 }))).toBeInTheDocument();
     expect(screen.getByText(/6\.00 Lakhs/)).toBeInTheDocument();
     expect(screen.getAllByText(uiStringPattern(UI_STRINGS.appAppCostCentresPage.ratePerSqFtSqft))).toHaveLength(2);
     expect(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppCostCentresPage.createCostCentre) })).toBeInTheDocument();
@@ -174,20 +177,21 @@ describe('cost centres page', () => {
     consoleError.mockRestore();
   });
 
-  it('validates and creates a cost centre with optional numeric and text details', async () => {
+  it('validates and creates a standalone tenant cost centre without asking for project selection', async () => {
     render(<CostCentresPage />);
     await screen.findByRole('button', { name: uiStringPattern(UI_STRINGS.appAppCostCentresPage.createCostCentre) });
     fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppCostCentresPage.createCostCentre) }));
     const save = screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppCostCentresPage.saveCostCentre) });
     fireEvent.submit(save.closest('form')!);
-    expect(await screen.findByText(uiStringPattern(UI_STRINGS.appAppCostCentresPage.projectCodeAndNameAreMandatory))).toBeInTheDocument();
+    expect(await screen.findByText(uiStringPattern(UI_STRINGS.appAppCostCentresPage.costCentreCodeAndNameAreMandatory))).toBeInTheDocument();
 
-    const modal = screen.getByText(uiStringPattern(UI_STRINGS.appAppCostCentresPage.createNewCostCentre)).closest('.card') as HTMLElement;
+    const modal = screen.getByRole('heading', { level: 3, name: uiStringPattern(UI_STRINGS.appAppCostCentresPage.createNewCostCentre) }).closest('.card') as HTMLElement;
+    expect(within(modal).queryByText(uiStringPattern(UI_STRINGS.appAppCostCentresPage.selectProject))).not.toBeInTheDocument();
+    expect(modal.querySelector('select')).toBeNull();
     fireEvent.click(within(modal).getAllByRole('button')[0]);
-    expect(screen.queryByText(uiStringPattern(UI_STRINGS.appAppCostCentresPage.createNewCostCentre))).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 3, name: uiStringPattern(UI_STRINGS.appAppCostCentresPage.createNewCostCentre) })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppCostCentresPage.createCostCentre) }));
 
-    fireEvent.change(document.querySelector('.select-field')!, { target: { value: 'project-2' } });
     fireEvent.change(screen.getByPlaceholderText(uiStringPattern(UI_STRINGS.appAppCostCentresPage.cC006)), { target: { value: 'CC-007' } });
     fireEvent.change(screen.getByPlaceholderText(/Signage/), { target: { value: 'Signage' } });
     fireEvent.change(screen.getByPlaceholderText(uiStringPattern(UI_STRINGS.appAppCostCentresPage.eG8500)), { target: { value: '8500' } });
@@ -204,9 +208,8 @@ describe('cost centres page', () => {
     fireEvent.submit(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppCostCentresPage.saveCostCentre) }).closest('form')!);
     expect(await screen.findByText('Cost centre code already exists')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.common.cancel) }));
-    expect(screen.queryByText(uiStringPattern(UI_STRINGS.appAppCostCentresPage.createNewCostCentre))).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 3, name: uiStringPattern(UI_STRINGS.appAppCostCentresPage.createNewCostCentre) })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppCostCentresPage.createCostCentre) }));
-    fireEvent.change(document.querySelector('.select-field')!, { target: { value: 'project-2' } });
     fireEvent.change(screen.getByPlaceholderText(uiStringPattern(UI_STRINGS.appAppCostCentresPage.cC006)), { target: { value: 'CC-007' } });
     fireEvent.change(screen.getByPlaceholderText(/Signage/), { target: { value: 'Signage' } });
     fireEvent.change(screen.getByPlaceholderText(uiStringPattern(UI_STRINGS.appAppCostCentresPage.eG8500)), { target: { value: '8500' } });
@@ -224,11 +227,13 @@ describe('cost centres page', () => {
     fireEvent.submit(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppCostCentresPage.saveCostCentre) }).closest('form')!);
     await waitFor(() => expect(mockFetch).toHaveBeenCalledWith('/api/cost-centres', expect.objectContaining({ method: 'POST' })));
     const createCall = mockFetch.mock.calls.filter(([url, init]) => url === '/api/cost-centres' && init?.method === 'POST').pop();
-    expect(JSON.parse(createCall![1].body)).toMatchObject({
-      projectId: 'project-2', code: 'CC-007', name: 'Signage', areaSqFt: 8_500,
+    const sentPayload = JSON.parse(createCall![1].body);
+    expect(sentPayload).toEqual({
+      code: 'CC-007', name: 'Signage', areaSqFt: 8_500,
       location: 'West Wing', floorZone: 'Level 1', description: 'Store entrance works',
     });
-    await waitFor(() => expect(screen.queryByText(uiStringPattern(UI_STRINGS.appAppCostCentresPage.createNewCostCentre))).not.toBeInTheDocument());
+    expect(sentPayload).not.toHaveProperty('projectId');
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 3, name: uiStringPattern(UI_STRINGS.appAppCostCentresPage.createNewCostCentre) })).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppCostCentresPage.createCostCentre) }));
     fireEvent.change(screen.getByPlaceholderText(uiStringPattern(UI_STRINGS.appAppCostCentresPage.cC006)), { target: { value: 'CC-008' } });
@@ -243,6 +248,8 @@ describe('cost centres page', () => {
     fireEvent.submit(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppCostCentresPage.saveCostCentre) }).closest('form')!);
     const secondCreate = mockFetch.mock.calls.filter(([url, init]) => url === '/api/cost-centres' && init?.method === 'POST').pop();
     await waitFor(() => expect(secondCreate).toBeDefined());
-    expect(JSON.parse(secondCreate![1].body)).toMatchObject({ code: 'CC-008', name: 'Facade', areaSqFt: null, location: '' });
+    expect(JSON.parse(secondCreate![1].body)).toEqual({
+      code: 'CC-008', name: 'Facade', areaSqFt: null, location: '', floorZone: '', description: '',
+    });
   });
 });

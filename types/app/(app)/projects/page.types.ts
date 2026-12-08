@@ -10,6 +10,7 @@ export interface ProjectFormState {
   country: string;
   areaSqFt: string;
   costCentre: string;
+  costCentreId: string;
   projectOwner: string;
   budget: string;
   currency: string;

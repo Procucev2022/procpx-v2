@@ -8,13 +8,19 @@ import { GET as getVendorProfile, PATCH as updateVendorProfile } from '../src/ap
 import { GET as getCostCentre, PUT as updateCostCentre } from '../src/app/api/cost-centres/[id]/route';
 import { POST as inviteRfqVendors } from '../src/app/api/procurement/rfqs/[id]/vendors/route';
 import { UI_STRINGS } from "@/lib/ui-strings.constants";
-import { COST_CENTRE_AUDIT_AFTER_UPDATE_SQL, COST_CENTRE_UPDATE_IF_CURRENT_SQL } from '../src/app/api/cost-centres/[id]/route.constants';
+import {
+  COST_CENTRE_AUDIT_AFTER_UPDATE_SQL,
+  COST_CENTRE_UPDATE_IF_CURRENT_SQL,
+  TENANT_COST_CENTRE_AUDIT_AFTER_UPDATE_SQL,
+  TENANT_COST_CENTRE_UPDATE_IF_CURRENT_SQL,
+} from '../src/app/api/cost-centres/[id]/route.constants';
 
 
 jest.mock('../src/lib/prisma', () => ({
   prisma: {
     vendor: { findFirst: jest.fn(), update: jest.fn(), findMany: jest.fn() },
     costCentre: { findFirst: jest.fn() },
+    tenantCostCentre: { findFirst: jest.fn() },
     rfq: { findFirst: jest.fn() },
     rfqVendor: { upsert: jest.fn() },
     $transaction: jest.fn(),
@@ -308,6 +314,67 @@ describe('vendor profile, cost centre, and RFQ vendor routes', () => {
       status: 409,
     });
     expect(writeLog).toHaveBeenCalledWith('warn', 'cost_centre.duplicate_name_conflict', expect.objectContaining({ costCentreId: 'cc-1' }));
+
+    // Standalone tenant cost centre fallback in GET and PUT
+    db.costCentre.findFirst.mockResolvedValueOnce(null);
+    db.tenantCostCentre.findFirst.mockResolvedValueOnce({
+      id: 'tcc-1', code: 'CC-MASTER', name: 'Tenant Master', areaSqFt: 50,
+      costCentres: [{ id: 'cc-linked', projectId: 'p1', project: { id: 'p1', projectCode: 'P-1', name: 'Site' }, budgets: [{ totalAmount: 500, approvedAmount: 250 }] }],
+    });
+    await expect(getCostCentre(request(), idParams('tcc-1'))).resolves.toMatchObject({
+      ok: true,
+      data: { id: 'tcc-1', tenantCostCentreId: 'tcc-1', totalBudget: 500, approvedBudget: 250, ratePerSqFt: 5 },
+    });
+
+    const tenantMaster = {
+      id: 'tcc-1', tenantId: 'tenant-1', code: 'CC-MASTER', name: 'Tenant Master', description: null,
+      areaSqFt: 50, location: 'Mumbai', floorZone: 'L1', status: 'ACTIVE', updatedAt: new Date('2025-01-01T00:00:00.000Z'),
+      createdAt: new Date('2024-01-01T00:00:00.000Z'), createdBy: 'user-1',
+    };
+    db.costCentre.findFirst.mockResolvedValueOnce(null);
+    db.tenantCostCentre.findFirst.mockResolvedValueOnce(tenantMaster);
+    await expect(updateCostCentre(request({ name: 'Tenant Master Updated' }), idParams('tcc-1'))).resolves.toMatchObject({
+      ok: true,
+      data: { id: 'tcc-1', name: 'Tenant Master Updated' },
+    });
+    const [masterStatements] = writeBatch.mock.lastCall as [[{ sql: string }, { sql: string }]];
+    expect(masterStatements[0].sql).toBe(TENANT_COST_CENTRE_UPDATE_IF_CURRENT_SQL);
+    expect(masterStatements[1].sql).toBe(TENANT_COST_CENTRE_AUDIT_AFTER_UPDATE_SQL);
+
+    db.costCentre.findFirst.mockResolvedValueOnce(null);
+    db.tenantCostCentre.findFirst.mockResolvedValueOnce({
+      id: 'tcc-empty', code: 'CC-EMPTY', name: 'Unlinked Master', areaSqFt: null, costCentres: [],
+    });
+    await expect(getCostCentre(request(), idParams('tcc-empty'))).resolves.toMatchObject({
+      ok: true,
+      data: { id: 'tcc-empty', projectId: null, project: null, totalBudget: 0, approvedBudget: 0, ratePerSqFt: null },
+    });
+
+    db.costCentre.findFirst.mockResolvedValueOnce(null);
+    db.tenantCostCentre.findFirst.mockResolvedValueOnce({
+      id: 'tcc-nobudget', code: 'CC-NB', name: 'No Budget', areaSqFt: 0,
+      costCentres: [
+        { id: 'cc-2', projectId: 'p2', project: { id: 'p2', projectCode: 'P-2', name: 'Two' }, budgets: undefined },
+        { id: 'cc-3', projectId: 'p3', project: { id: 'p3', projectCode: 'P-3', name: 'Three' }, budgets: [{ totalAmount: null, approvedAmount: null }] },
+      ],
+    });
+    await expect(getCostCentre(request(), idParams('tcc-nobudget'))).resolves.toMatchObject({
+      ok: true,
+      data: { id: 'tcc-nobudget', projectId: 'p2', totalBudget: 0, approvedBudget: 0, ratePerSqFt: null },
+    });
+
+    db.costCentre.findFirst.mockResolvedValueOnce(null);
+    db.tenantCostCentre.findFirst.mockResolvedValueOnce(tenantMaster);
+    writeBatch.mockImplementationOnce(async (batchStatements: [{ values: unknown[] }, { values: unknown[] }]) => {
+      const attemptedAt = batchStatements[0].values[6] as Date;
+      db.tenantCostCentre.findFirst.mockResolvedValueOnce({ ...tenantMaster, updatedAt: attemptedAt, name: 'Master Recovered' });
+      db.auditLog.findFirst.mockResolvedValueOnce({ id: batchStatements[1].values[0] });
+      throw new Error('response lost after master commit');
+    });
+    await expect(updateCostCentre(request({ name: 'Master Recovered' }), idParams('tcc-1'))).resolves.toMatchObject({
+      ok: true,
+      data: { id: 'tcc-1', name: 'Master Recovered' },
+    });
   });
 
   it('validates RFQ vendor invitations and delegates persisted status to the D1 batch', async () => {

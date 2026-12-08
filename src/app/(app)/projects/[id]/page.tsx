@@ -160,6 +160,9 @@ export default function ProjectDetailPage() {
 
   const latestBoq = project.boqs?.[0];
   const latestRevision = latestBoq?.revisions?.[0];
+  const displayCostCentre = project.costCentreMaster
+    ? `${project.costCentreMaster.code} — ${project.costCentreMaster.name}`
+    : project.costCentre;
 
   return (
     <div className="w-full">
@@ -215,10 +218,10 @@ export default function ProjectDetailPage() {
             <span>{project.areaSqFt.toLocaleString(I18N_CONFIG.defaultLocale)}{UI_STRINGS.appAppProjectsIdPage.sqFt}</span>
           </span>
         )}
-        {project.costCentre && (
+        {displayCostCentre && (
           <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium font-mono">
             <Briefcase size={14} className="text-slate-400" />
-            <span>{project.costCentre}</span>
+            <span>{displayCostCentre}</span>
           </span>
         )}
       </div>
@@ -261,7 +264,7 @@ export default function ProjectDetailPage() {
                 ['State', project.state],
                 ['Country', project.country],
                 ['Area', project.areaSqFt ? `${project.areaSqFt.toLocaleString()} Sq Ft` : '—'],
-                ['Cost Centre', project.costCentre],
+                ['Cost Centre', displayCostCentre],
                 ['Project Owner', project.projectOwner],
                 ['Budget', project.budget ? `${project.currency} ${project.budget.toLocaleString()}` : '—'],
                 ['Business Unit', project.businessUnit],

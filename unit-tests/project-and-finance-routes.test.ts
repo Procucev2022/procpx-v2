@@ -16,8 +16,9 @@ import { UI_STRINGS } from "@/lib/ui-strings.constants";
 import { writeD1BatchAtomically } from '../src/lib/d1-batch';
 import { deleteUpload, saveUpload } from '../src/lib/storage';
 import { writeStructuredLog } from '../src/lib/observability/server-logger';
+import { getUserProjectAccessFilter } from '../src/lib/project-auth';
 import { PROJECT_DOCUMENT_MAX_BYTES } from '../src/lib/project-document.constants';
-import { MAX_BOQ_BATCH_LINES } from '../src/lib/d1-batch.constants';
+import { MAX_BOQ_BATCH_LINES, PROJECT_MATERIALIZE_COST_CENTRE_SQL } from '../src/lib/d1-batch.constants';
 import {
   BOQ_NEW_REVISION_AUDIT_INSERT_SQL,
   BOQ_NEW_REVISION_INSERT_SQL,
@@ -27,6 +28,7 @@ import {
 jest.mock('../src/lib/prisma', () => ({
   prisma: {
     project: { findFirst: jest.fn(), update: jest.fn() },
+    tenantCostCentre: { findFirst: jest.fn() },
     projectDocument: { findMany: jest.fn(), count: jest.fn(), create: jest.fn() },
     boqRevision: { findFirst: jest.fn(), update: jest.fn() },
     boqLine: { createMany: jest.fn() },
@@ -51,12 +53,14 @@ jest.mock('../src/lib/api-utils', () => ({
 }));
 jest.mock('../src/lib/audit', () => ({ createAuditLog: jest.fn() }));
 jest.mock('../src/lib/audited-update', () => ({ runAuditedD1UpdateAtomically: jest.fn() }));
+jest.mock('../src/lib/project-auth', () => ({ getUserProjectAccessFilter: jest.fn() }));
 
 const db = prisma as unknown as Record<string, Record<string, jest.Mock>>;
 const auth = requireAuth as jest.Mock;
 const isContext = isApiContext as unknown as jest.Mock;
 const audit = createAuditLog as jest.Mock;
 const auditedUpdate = runAuditedD1UpdateAtomically as jest.Mock;
+const projectAccessFilter = getUserProjectAccessFilter as jest.Mock;
 const context = {
   tenantId: 'tenant-1', userId: 'user-1', userName: 'Project User', userEmail: 'user@example.test', role: 'ADMIN',
 };
@@ -82,6 +86,7 @@ describe('project document, project detail, BOQ revision, rate-card message and 
     jest.clearAllMocks();
     auth.mockResolvedValue(context);
     isContext.mockReturnValue(true);
+    projectAccessFilter.mockResolvedValue(null);
     audit.mockResolvedValue(undefined);
     auditedUpdate.mockResolvedValue({});
     db.rateCardApproval.findMany.mockReset().mockResolvedValue([]);
@@ -246,11 +251,32 @@ describe('project document, project detail, BOQ revision, rate-card message and 
     db.project.findFirst.mockResolvedValueOnce({ id: 'project-1', projectCode: 'P-1' });
     await expect(getProject(request(), projectParams())).resolves.toMatchObject({ ok: true, data: { projectCode: 'P-1' } });
 
+    const accessScope = { OR: [{ team: { some: { userId: 'user-1', active: true } } }] };
+    projectAccessFilter.mockResolvedValueOnce(accessScope);
+    db.project.findFirst.mockResolvedValueOnce(null);
+    await expect(getProject(request(), projectParams())).resolves.toEqual({ ok: false, error: UI_STRINGS.common.projectNotFound, status: 404 });
+    expect(db.project.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { id: 'project-1', tenantId: 'tenant-1', ...accessScope },
+    }));
+
+    db.project.findFirst.mockRejectedValueOnce(new Error('detail read failure'));
+    await expect(getProject(request(), projectParams())).resolves.toEqual({
+      ok: false, error: UI_STRINGS.common.userMessages.failedToFetchProjects, status: 500,
+    });
+    db.project.findFirst.mockRejectedValueOnce('unknown read error');
+    await expect(getProject(new NextRequest('http://localhost/api/test', { headers: { 'cf-ray': 'ray-1' } }), projectParams())).resolves.toEqual({
+      ok: false, error: UI_STRINGS.common.userMessages.failedToFetchProjects, status: 500,
+    });
+
     auth.mockResolvedValueOnce({ status: 403 });
     isContext.mockReturnValueOnce(false);
     await expect(updateProject(request({ name: 'Updated' }), projectParams())).resolves.toEqual({ status: 403 });
+    projectAccessFilter.mockResolvedValueOnce(accessScope);
     db.project.findFirst.mockResolvedValueOnce(null);
     await expect(updateProject(request({ name: 'Updated' }), projectParams())).resolves.toEqual({ ok: false, error: UI_STRINGS.common.projectNotFound, status: 404 });
+    expect(db.project.findFirst).toHaveBeenLastCalledWith({
+      where: { id: 'project-1', tenantId: 'tenant-1', ...accessScope },
+    });
 
     const existing = {
       id: 'project-1', projectCode: 'P-1', name: 'Old', description: 'Old description', sector: 'Retail', projectType: 'New',
@@ -302,6 +328,47 @@ describe('project document, project detail, BOQ revision, rate-card message and 
     await expect(updateProject(request({ name: 'Another duplicate' }), projectParams())).resolves.toEqual({
       ok: false, error: UI_STRINGS.appApiProjectsRoute.aProjectWithThisNameAlreadyExistsForThisTenant, status: 409,
     });
+
+    db.project.findFirst.mockResolvedValueOnce(existing);
+    await expect(updateProject(request({ costCentreId: 123 }), projectParams())).resolves.toEqual({
+      ok: false, error: UI_STRINGS.common.invalidRequestBody, status: 400,
+    });
+
+    db.project.findFirst.mockResolvedValueOnce(existing);
+    db.tenantCostCentre.findFirst.mockResolvedValueOnce(null);
+    await expect(updateProject(request({ costCentreId: 'tcc-missing' }), projectParams())).resolves.toEqual({
+      ok: false, error: UI_STRINGS.appApiProjectsRoute.selectedCostCentreNotFoundOrInaccessible, status: 404,
+    });
+    expect(db.tenantCostCentre.findFirst).toHaveBeenLastCalledWith({
+      where: { id: 'tcc-missing', tenantId: 'tenant-1' },
+      select: { id: true, code: true, name: true },
+    });
+
+    db.project.findFirst.mockResolvedValueOnce(existing);
+    const cleared = { ...existing, costCentre: null, costCentreId: null, updatedBy: 'user-1' };
+    auditedUpdate.mockResolvedValueOnce(cleared);
+    await expect(updateProject(request({ costCentreId: '' }), projectParams())).resolves.toEqual({
+      ok: true, data: cleared, status: 200,
+    });
+    expect(auditedUpdate).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ costCentre: null, costCentreId: null }),
+    }));
+    expect(writeD1BatchAtomically).not.toHaveBeenCalled();
+
+    db.project.findFirst.mockResolvedValueOnce(existing);
+    db.tenantCostCentre.findFirst.mockResolvedValueOnce({ id: 'tcc-1', code: 'CC-900', name: 'MEP Master' });
+    const linked = { ...existing, costCentre: 'CC-900', costCentreId: 'tcc-1', updatedBy: 'user-1' };
+    auditedUpdate.mockResolvedValueOnce(linked);
+    await expect(updateProject(request({ costCentreId: ' tcc-1 ' }), projectParams())).resolves.toEqual({
+      ok: true, data: linked, status: 200,
+    });
+    expect(auditedUpdate).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ costCentre: 'CC-900', costCentreId: 'tcc-1' }),
+    }));
+    expect(writeD1BatchAtomically).toHaveBeenCalledWith([{
+      sql: PROJECT_MATERIALIZE_COST_CENTRE_SQL,
+      values: [expect.any(String), expect.any(String), expect.any(String), 'user-1', 'tcc-1', 'project-1', 'tenant-1'],
+    }]);
 
     db.project.findFirst.mockResolvedValueOnce(existing);
     auditedUpdate.mockRejectedValueOnce(null);

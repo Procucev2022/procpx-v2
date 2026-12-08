@@ -36,7 +36,6 @@ export default function CostCentresPage() {
   const [error, setError] = useState('');
 
   // Form state
-  const [formProject, setFormProject] = useState('');
   const [formCode, setFormCode] = useState('');
   const [formName, setFormName] = useState('');
   const [formArea, setFormArea] = useState('');
@@ -100,9 +99,6 @@ export default function CostCentresPage() {
         if (pRes.ok) {
           const pData = await pRes.json();
           setProjects(pData.data || pData || []);
-          if (pData.data && pData.data.length > 0 && !formProject) {
-            setFormProject(pData.data[0].id);
-          }
         }
       }
     } catch (e) {
@@ -129,8 +125,8 @@ export default function CostCentresPage() {
       setError(UI_STRINGS.appAppCostCentresPage.insufficientPermissionsOnlyProjectUsersAndAdministratorsCanCreateCostCentres);
       return;
     }
-    if (!formProject || !formCode || !formName) {
-      setError(UI_STRINGS.appAppCostCentresPage.projectCodeAndNameAreMandatory);
+    if (!formCode.trim() || !formName.trim()) {
+      setError(UI_STRINGS.appAppCostCentresPage.costCentreCodeAndNameAreMandatory);
       return;
     }
     setCreating(true);
@@ -139,9 +135,8 @@ export default function CostCentresPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          projectId: formProject,
-          code: formCode,
-          name: formName,
+          code: formCode.trim(),
+          name: formName.trim(),
           areaSqFt: formArea ? parseFloat(formArea) : null,
           location: formLocation,
           floorZone: formZone,
@@ -183,7 +178,10 @@ export default function CostCentresPage() {
             <button
               type="button"
               className="btn btn-primary h-[40px] px-4 font-semibold inline-flex items-center gap-1.5 shadow-xs"
-              onClick={() => setModalOpen(true)}
+              onClick={() => {
+                setError('');
+                setModalOpen(true);
+              }}
             >
               <Plus size={16} />{UI_STRINGS.appAppCostCentresPage.createCostCentre}</button>
           ) : undefined
@@ -288,8 +286,25 @@ export default function CostCentresPage() {
                     {cc.description && <div style={{ fontSize: 11, color: '#64748b', fontWeight: 400 }}>{cc.description}</div>}
                   </td>
                   <td style={{ padding: '0 16px', color: '#334155' }}>
-                    <div style={{ fontWeight: 500 }}>{cc.project?.name || UI_STRINGS.common.copy4s9bsz}</div>
-                    <div style={{ fontSize: 11, color: '#64748b' }}>{cc.project?.projectCode}</div>
+                    {cc.project ? (
+                      <>
+                        <div style={{ fontWeight: 500 }}>{cc.project.name}</div>
+                        <div style={{ fontSize: 11, color: '#64748b' }}>
+                          {cc.project.projectCode}
+                          {(cc.linkedProjectsCount || 0) > 1 && (
+                            <span style={{ marginLeft: 6, color: '#1e40af', fontWeight: 600 }}>
+                              {interpolateUiString(UI_STRINGS.appAppCostCentresPage.plusCountMoreProjects, {
+                                count: (cc.linkedProjectsCount || 1) - 1,
+                              })}
+                            </span>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <span className="text-xs font-medium text-slate-500">
+                        {UI_STRINGS.appAppCostCentresPage.unassignedProject}
+                      </span>
+                    )}
                   </td>
                   <td style={{ padding: '0 16px', color: '#0f172a', fontWeight: 600 }}>
                     {cc.areaSqFt ? interpolateUiString(UI_STRINGS.appAppCostCentresPage.toLocaleStringSqft, { "toLocaleString": cc.areaSqFt.toLocaleString(I18N_CONFIG.defaultLocale) }) : UI_STRINGS.common.copy4s9bsz}
@@ -307,20 +322,26 @@ export default function CostCentresPage() {
                     <StatusBadge status={cc.status} />
                   </td>
                   <td style={{ padding: '0 16px', textAlign: 'center' }}>
-                    <div className="inline-flex items-center gap-1.5 justify-center">
-                      <Link
-                        href={`/boq/studio?costCentreId=${cc.id}&projectId=${cc.projectId}`}
-                        className="btn btn-secondary btn-sm h-7 px-2.5 text-xs font-semibold"
-                        title={UI_STRINGS.appAppCostCentresPage.openInBOQStudio}
-                      >
-                        <Sparkles size={12} />{UI_STRINGS.common.bOQStudio}</Link>
-                      <Link
-                        href={`/budget?costCentreId=${cc.id}&projectId=${cc.projectId}`}
-                        className="btn btn-secondary btn-sm h-7 px-2.5 text-xs font-semibold"
-                        title={UI_STRINGS.appAppCostCentresPage.viewBudgetLedger}
-                      >
-                        <Landmark size={12} />{UI_STRINGS.appAppCostCentresPage.budget}</Link>
-                    </div>
+                    {cc.projectId ? (
+                      <div className="inline-flex items-center gap-1.5 justify-center">
+                        <Link
+                          href={`/boq/studio?costCentreId=${cc.linkedCostCentreId || cc.id}&projectId=${cc.projectId}`}
+                          className="btn btn-secondary btn-sm h-7 px-2.5 text-xs font-semibold"
+                          title={UI_STRINGS.appAppCostCentresPage.openInBOQStudio}
+                        >
+                          <Sparkles size={12} />{UI_STRINGS.common.bOQStudio}</Link>
+                        <Link
+                          href={`/budget?costCentreId=${cc.linkedCostCentreId || cc.id}&projectId=${cc.projectId}`}
+                          className="btn btn-secondary btn-sm h-7 px-2.5 text-xs font-semibold"
+                          title={UI_STRINGS.appAppCostCentresPage.viewBudgetLedger}
+                        >
+                          <Landmark size={12} />{UI_STRINGS.appAppCostCentresPage.budget}</Link>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-slate-400 font-medium">
+                        {UI_STRINGS.appAppCostCentresPage.availableForProjectCreation}
+                      </span>
+                    )}
                   </td>
                 </tr>
               ))
@@ -399,23 +420,6 @@ export default function CostCentresPage() {
 
             <form onSubmit={handleCreate}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>{UI_STRINGS.appAppCostCentresPage.selectProject}</label>
-                  <select
-                    className="select-field"
-                    value={formProject}
-                    onChange={e => setFormProject(e.target.value)}
-                    style={{ width: '100%', height: 38 }}
-                    required
-                  >
-                    {projects.map(p => (
-                      <option key={p.id} value={p.id}>
-                        {p.projectCode}{UI_STRINGS.common.copyq9aflv}{p.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 12 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>{UI_STRINGS.appAppCostCentresPage.codeEGCC006}</label>

@@ -14,6 +14,7 @@ const LOGICAL_DUPLICATE_CHECKS = [
   { name: 'categories.child_name', sql: `SELECT COUNT(*) AS duplicateGroups FROM (SELECT tenantId, parentId, name FROM categories WHERE parentId IS NOT NULL GROUP BY tenantId, parentId, name HAVING COUNT(*) > 1)` },
   { name: 'categories.code', sql: `SELECT COUNT(*) AS duplicateGroups FROM (SELECT tenantId, code FROM categories WHERE code IS NOT NULL GROUP BY tenantId, code HAVING COUNT(*) > 1)` },
   { name: 'projects.project_code', sql: `SELECT COUNT(*) AS duplicateGroups FROM (SELECT tenantId, projectCode FROM projects GROUP BY tenantId, projectCode HAVING COUNT(*) > 1)` },
+  { name: 'tenant_cost_centres.tenant_code', sql: `SELECT COUNT(*) AS duplicateGroups FROM (SELECT tenantId, code FROM tenant_cost_centres GROUP BY tenantId, code HAVING COUNT(*) > 1)` },
   { name: 'cost_centres.project_code', sql: `SELECT COUNT(*) AS duplicateGroups FROM (SELECT tenantId, projectId, code FROM cost_centres GROUP BY tenantId, projectId, code HAVING COUNT(*) > 1)` },
   { name: 'boqs.code', sql: `SELECT COUNT(*) AS duplicateGroups FROM (SELECT tenantId, boqCode FROM boqs GROUP BY tenantId, boqCode HAVING COUNT(*) > 1)` },
   { name: 'boq_lines.revision_number', sql: `SELECT COUNT(*) AS duplicateGroups FROM (SELECT boqRevisionId, lineNumber FROM boq_lines GROUP BY boqRevisionId, lineNumber HAVING COUNT(*) > 1)` },

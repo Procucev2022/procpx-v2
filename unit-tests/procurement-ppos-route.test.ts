@@ -235,6 +235,33 @@ describe('procurement PPO collection API', () => {
     expect(db.ppo.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
       where: { tenantId: 'tenant-1', project: { is: scopedFilterWithoutProject } },
     }));
+
+    const orderDetail = {
+      id: 'ppo-1',
+      ppoNumber: 'PPO-2026-000001',
+      status: 'ISSUED',
+      lines: [{ id: 'line-1', lineNumber: 'PO-L1', itemDescription: 'Lighting Fixture', orderedQuantity: 4 }],
+    };
+    projectAccessFilter.mockResolvedValueOnce(scopedFilterWithoutProject);
+    db.ppo.findFirst.mockResolvedValueOnce(orderDetail);
+    await expect(GET(getRequest('?ppoId=ppo-1'))).resolves.toEqual({ ok: true, data: { ppo: orderDetail }, status: 200 });
+    expect(db.ppo.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { id: 'ppo-1', tenantId: 'tenant-1', project: { is: scopedFilterWithoutProject } },
+      include: expect.objectContaining({
+        lines: { orderBy: [{ lineNumber: 'asc' }, { id: 'asc' }], take: MAX_PPO_CREATE_LINES },
+      }),
+    }));
+
+    projectAccessFilter.mockResolvedValueOnce(null);
+    db.ppo.findFirst.mockResolvedValueOnce(null);
+    await expect(GET(getRequest('?ppoId=ppo-missing'))).resolves.toEqual({
+      ok: false,
+      error: UI_STRINGS.common.purchaseOrderNotFoundOrAccessDenied,
+      status: 404,
+    });
+    expect(db.ppo.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { id: 'ppo-missing', tenantId: 'tenant-1' },
+    }));
   });
 
   it('captures GET provider errors and returns a safe fallback', async () => {

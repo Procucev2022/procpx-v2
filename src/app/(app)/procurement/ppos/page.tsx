@@ -37,7 +37,14 @@ import { useToast } from '@/components/ui/Toast';
 import { UI_STRINGS } from "@/lib/ui-strings.constants";
 import { interpolateUiString } from "@/lib/i18n";
 import { hasPermission, type UserRole } from '@/lib/permissions';
-import { PPO_COMPLETABLE_STATUSES, PPO_COMPLETION_IDEMPOTENCY_PREFIX } from './page.constants';
+import type { PpoOrderDetailRecord, PpoOrderLineDetail } from '@app-types/app/(app)/procurement/ppos/page.types';
+import {
+  PPO_COMPLETABLE_STATUSES,
+  PPO_COMPLETION_IDEMPOTENCY_PREFIX,
+  PPO_FILTER_BUTTON_STYLE,
+  PPO_MODAL_OVERLAY_STYLE,
+  PPO_ROW_ACTION_BUTTON_STYLE,
+} from './page.constants';
 
 
 function getPpoStatusBadgeStyle(status: string): { bg: string; color: string; border: string } {
@@ -108,10 +115,33 @@ export default function PposDeskPage() {
 
   // View Rating Modal State
   const [viewRatingPpo, setViewRatingPpo] = useState<any | null>(null);
+  const [selectedOrderPpo, setSelectedOrderPpo] = useState<PpoOrderDetailRecord | null>(null);
+  const [loadingOrderDetail, setLoadingOrderDetail] = useState(false);
+  const [orderDetailError, setOrderDetailError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchPpos();
   }, []);
+
+  const handleOpenOrderModal = async (ppo: PpoOrderDetailRecord) => {
+    setSelectedOrderPpo(ppo);
+    setOrderDetailError(null);
+    setLoadingOrderDetail(true);
+    try {
+      const res = await fetch(`/api/procurement/ppos?ppoId=${encodeURIComponent(ppo.id)}`);
+      const data = await res.json();
+      if (!res.ok || !data?.ppo) {
+        throw new Error(data?.error || UI_STRINGS.common.userMessages.failedToLoadPurchaseOrders);
+      }
+      setSelectedOrderPpo((current: PpoOrderDetailRecord | null) =>
+        current?.id === ppo.id ? { ...current, ...(data.ppo as Partial<PpoOrderDetailRecord>) } : current
+      );
+    } catch (err: unknown) {
+      setOrderDetailError(err instanceof Error ? err.message : UI_STRINGS.common.userMessages.failedToLoadPurchaseOrders);
+    } finally {
+      setLoadingOrderDetail(false);
+    }
+  };
 
   const fetchPpos = async (requestedPage = 1, append = false) => {
     if (append) setLoadingMore(true);
@@ -143,6 +173,7 @@ export default function PposDeskPage() {
 
   const isProjectUser = currentUserRole === 'PROJECT_USER' || currentUserRole === 'SUPER_ADMIN' || currentUserRole === 'CLIENT_ADMIN';
   const canRecordCompletion = hasPermission(currentUserRole as UserRole, 'ACTUAL_COST_CREATE');
+  const canViewRfqs = hasPermission(currentUserRole as UserRole, 'RFQ_VIEW');
   const [completingPpoId, setCompletingPpoId] = useState<string | null>(null);
 
   // Records full completion of all remaining PPO quantities at the agreed rates.
@@ -350,19 +381,30 @@ export default function PposDeskPage() {
     });
   }, [ppos, activeTab, searchQuery]);
 
+  const projectBudgetHref = useMemo(() => {
+    const projectIds = Array.from(
+      new Set(
+        ppos
+          .map((p) => p.projectId || p.project?.id)
+          .filter((id): id is string => typeof id === 'string' && id.trim().length > 0),
+      ),
+    );
+    return projectIds.length === 1 ? `/budget?projectId=${encodeURIComponent(projectIds[0])}` : '/budget';
+  }, [ppos]);
+
   return (
     <div>
       <PageHeader
         breadcrumbs={
           isProjectUser
             ? [
-                { label: UI_STRINGS.appAppProcurementPposPage.vendorPerformance },
-                { label: UI_STRINGS.common.pPOPerformance },
-              ]
+              { label: UI_STRINGS.appAppProcurementPposPage.vendorPerformance },
+              { label: UI_STRINGS.common.pPOPerformance },
+            ]
             : [
-                { label: UI_STRINGS.common.procurement, href: '/procurement/rfqs' },
-                { label: UI_STRINGS.appAppProcurementPposPage.pPOsOrders },
-              ]
+              { label: UI_STRINGS.common.procurement, href: '/procurement/rfqs' },
+              { label: UI_STRINGS.appAppProcurementPposPage.pPOsOrders },
+            ]
         }
         title={isProjectUser ? UI_STRINGS.appAppProcurementPposPage.pPOVendorPerformanceRating : UI_STRINGS.appAppProcurementPposPage.procurementPurchaseOrdersPPO}
         description={
@@ -371,9 +413,11 @@ export default function PposDeskPage() {
             : UI_STRINGS.appAppProcurementPposPage.controlledCommercialOrdersInheritedDirectlyFromApprovedBaselinesNegotiatedRates
         }
         actions={
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {isProjectUser ? (
-              <Link href="/budget" className="btn btn-secondary">{UI_STRINGS.common.projectBudget}</Link>
+              <Link href={projectBudgetHref} className="btn btn-secondary">
+                <Landmark size={15} />{UI_STRINGS.common.projectBudget}
+              </Link>
             ) : (
               <Link href="/procurement/rfqs" className="btn btn-secondary">{UI_STRINGS.common.activeRFQsRegister}</Link>
             )}
@@ -457,54 +501,53 @@ export default function PposDeskPage() {
 
       {/* Project User Tabs & Search Controls */}
       {isProjectUser && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-          <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-lg border border-slate-200">
-            <button
-              type="button"
-              onClick={() => setActiveTab('ALL')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                activeTab === 'ALL' ? 'bg-white text-blue-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >{UI_STRINGS.appAppProcurementPposPage.allOrders}{metrics.total}{UI_STRINGS.common.copyc7zu6c}</button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('NEEDS_ACTION')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                activeTab === 'NEEDS_ACTION' ? 'bg-white text-amber-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >{UI_STRINGS.appAppProcurementPposPage.actionRequired}{metrics.needsActionCount}{UI_STRINGS.common.copyc7zu6c}</button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('DRAFT')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                activeTab === 'DRAFT' ? 'bg-white text-blue-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >{UI_STRINGS.appAppProcurementPposPage.drafts}{metrics.draftsCount}{UI_STRINGS.common.copyc7zu6c}</button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('SUBMITTED')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                activeTab === 'SUBMITTED' ? 'bg-white text-indigo-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >{UI_STRINGS.appAppProcurementPposPage.underReview}{metrics.submittedCount}{UI_STRINGS.common.copyc7zu6c}</button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('APPROVED')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                activeTab === 'APPROVED' ? 'bg-white text-emerald-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >{UI_STRINGS.common.approved2}{metrics.approvedCount}{UI_STRINGS.common.copyc7zu6c}</button>
-          </div>
+        <div
+          className="card"
+          style={{
+            background: '#ffffff',
+            borderRadius: 12,
+            border: '1px solid #e2e8f0',
+            padding: '14px 20px',
+            marginBottom: 20,
+            boxShadow: '0 1px 2px 0 rgba(15, 23, 42, 0.05)',
+          }}
+        >
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+              {[
+                { key: 'ALL' as const, label: UI_STRINGS.appAppProcurementPposPage.allOrders, count: metrics.total },
+                { key: 'NEEDS_ACTION' as const, label: UI_STRINGS.appAppProcurementPposPage.actionRequired, count: metrics.needsActionCount },
+                { key: 'DRAFT' as const, label: UI_STRINGS.appAppProcurementPposPage.drafts, count: metrics.draftsCount },
+                { key: 'SUBMITTED' as const, label: UI_STRINGS.appAppProcurementPposPage.underReview, count: metrics.submittedCount },
+                { key: 'APPROVED' as const, label: UI_STRINGS.common.approved2, count: metrics.approvedCount },
+              ].map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setActiveTab(tab.key)}
+                  className={`btn ${activeTab === tab.key ? 'btn-primary' : 'btn-secondary'}`}
+                  style={PPO_FILTER_BUTTON_STYLE}
+                >
+                  {tab.label}{tab.count}{UI_STRINGS.common.copyc7zu6c}
+                </button>
+              ))}
+            </div>
 
-          <div className="relative w-full sm:w-72">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              placeholder={UI_STRINGS.appAppProcurementPposPage.searchPPOVendorOrProject}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            />
+            <div style={{ position: 'relative', minWidth: 260, maxWidth: 340, flex: '1 1 280px' }}>
+              <Search
+                size={15}
+                color="#94a3b8"
+                style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
+              />
+              <input
+                type="text"
+                placeholder={UI_STRINGS.appAppProcurementPposPage.searchPPOVendorOrProject}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="input-field"
+                style={{ paddingLeft: 36, paddingRight: 12, height: 38, width: '100%', fontSize: 13 }}
+              />
+            </div>
           </div>
         </div>
       )}
@@ -582,7 +625,7 @@ export default function PposDeskPage() {
 
                       {/* 2. Reference RFQ */}
                       <td style={{ padding: '9px 12px', fontWeight: 600, color: '#2563EB', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
-                        {p.rfqId ? (
+                        {canViewRfqs && p.rfqId ? (
                           <Link href={`/procurement/rfqs/${p.rfqId}`} style={{ color: '#2563EB', textDecoration: 'none' }}>
                             {rfqRef}
                           </Link>
@@ -671,7 +714,7 @@ export default function PposDeskPage() {
 
                       {/* 10. Actions */}
                       <td style={{ padding: '9px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                        <div className="flex items-center justify-end gap-1.5">
+                        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
                           {isProjectUser && (
                             <>
                               {!rating && (
@@ -679,49 +722,39 @@ export default function PposDeskPage() {
                                   type="button"
                                   onClick={() => handleOpenRatingModal(p)}
                                   className="btn btn-primary btn-sm"
-                                  style={{ fontSize: 11, padding: '4px 9px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                                  style={PPO_ROW_ACTION_BUTTON_STYLE}
                                 >
-                                  <Star size={11} />{UI_STRINGS.appAppProcurementPposPage.ratePPO}</button>
+                                  <Star size={12} />{UI_STRINGS.appAppProcurementPposPage.ratePPO}</button>
                               )}
 
                               {rating?.status === 'DRAFT' && (
                                 <button
                                   type="button"
                                   onClick={() => handleOpenRatingModal(p)}
-                                  className="btn btn-sm"
+                                  className="btn btn-secondary btn-sm"
                                   style={{
-                                    fontSize: 11,
-                                    padding: '4px 9px',
+                                    ...PPO_ROW_ACTION_BUTTON_STYLE,
                                     backgroundColor: '#FEF3C7',
                                     color: '#92400E',
-                                    border: '1px solid #FDE68A',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 4,
-                                    fontWeight: 700,
+                                    borderColor: '#FDE68A',
                                   }}
                                 >
-                                  <Clock size={11} />{UI_STRINGS.appAppProcurementPposPage.resumeDraft}</button>
+                                  <Clock size={12} />{UI_STRINGS.appAppProcurementPposPage.resumeDraft}</button>
                               )}
 
                               {rating?.status === 'RETURNED_FOR_CORRECTION' && (
                                 <button
                                   type="button"
                                   onClick={() => handleOpenRatingModal(p)}
-                                  className="btn btn-sm"
+                                  className="btn btn-secondary btn-sm"
                                   style={{
-                                    fontSize: 11,
-                                    padding: '4px 9px',
+                                    ...PPO_ROW_ACTION_BUTTON_STYLE,
                                     backgroundColor: '#FAF5FF',
                                     color: '#7E22CE',
-                                    border: '1px solid #E9D5FF',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 4,
-                                    fontWeight: 700,
+                                    borderColor: '#E9D5FF',
                                   }}
                                 >
-                                  <RotateCcw size={11} />{UI_STRINGS.appAppProcurementPposPage.reviseRating}</button>
+                                  <RotateCcw size={12} />{UI_STRINGS.appAppProcurementPposPage.reviseRating}</button>
                               )}
 
                               {(rating?.status === 'SUBMITTED' || rating?.status === 'APPROVED') && (
@@ -729,9 +762,9 @@ export default function PposDeskPage() {
                                   type="button"
                                   onClick={() => setViewRatingPpo(p)}
                                   className="btn btn-secondary btn-sm"
-                                  style={{ fontSize: 11, padding: '4px 9px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                                  style={PPO_ROW_ACTION_BUTTON_STYLE}
                                 >
-                                  <Eye size={11} />{UI_STRINGS.appAppProcurementPposPage.viewRating}</button>
+                                  <Eye size={12} />{UI_STRINGS.appAppProcurementPposPage.viewRating}</button>
                               )}
                             </>
                           )}
@@ -741,9 +774,9 @@ export default function PposDeskPage() {
                               type="button"
                               onClick={() => setViewRatingPpo(p)}
                               className="btn btn-secondary btn-sm"
-                              style={{ fontSize: 11, padding: '4px 9px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                              style={PPO_ROW_ACTION_BUTTON_STYLE}
                             >
-                              <Eye size={11} />{UI_STRINGS.appAppProcurementPposPage.viewRating}</button>
+                              <Eye size={12} />{UI_STRINGS.appAppProcurementPposPage.viewRating}</button>
                           )}
 
                           {canRecordCompletion && PPO_COMPLETABLE_STATUSES.includes(p.status) && (
@@ -752,19 +785,29 @@ export default function PposDeskPage() {
                               onClick={() => handleRecordCompletion(p)}
                               disabled={completingPpoId === p.id}
                               className="btn btn-secondary btn-sm"
-                              style={{ fontSize: 11, padding: '4px 9px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                              style={PPO_ROW_ACTION_BUTTON_STYLE}
                             >
-                              <CheckCircle2 size={11} />
+                              <CheckCircle2 size={12} />
                               {completingPpoId === p.id ? UI_STRINGS.appAppProcurementPposPage.recordingCompletion : UI_STRINGS.appAppProcurementPposPage.recordCompletion}
                             </button>
                           )}
 
-                          <Link
-                            href={p.rfqId ? `/procurement/rfqs/${p.rfqId}?tab=awarding` : '/vendor-portal/ppos'}
-                            className="btn btn-secondary btn-sm"
-                            style={{ fontSize: 11, padding: '4px 9px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                          >{UI_STRINGS.appAppProcurementPposPage.order}<ArrowRight size={11} />
-                          </Link>
+                          {canViewRfqs && p.rfqId ? (
+                            <Link
+                              href={`/procurement/rfqs/${p.rfqId}?tab=awarding`}
+                              className="btn btn-secondary btn-sm"
+                              style={{ ...PPO_ROW_ACTION_BUTTON_STYLE, textDecoration: 'none' }}
+                            >{UI_STRINGS.appAppProcurementPposPage.order}<ArrowRight size={12} />
+                            </Link>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void handleOpenOrderModal(p)}
+                              className="btn btn-secondary btn-sm"
+                              style={PPO_ROW_ACTION_BUTTON_STYLE}
+                            >{UI_STRINGS.appAppProcurementPposPage.order}<ArrowRight size={12} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -786,337 +829,424 @@ export default function PposDeskPage() {
 
       {/* ── MODAL 1: RATE / EDIT COMPLETED PPO (PROJECT USER) ── */}
       {selectedPpoForRating && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-5 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-[1360px] max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 my-auto">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto"
+          style={PPO_MODAL_OVERLAY_STYLE}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 1080,
+              maxHeight: 'calc(100vh - 56px)',
+              background: '#ffffff',
+              borderRadius: 14,
+              border: '1px solid #cbd5e1',
+              boxShadow: '0 25px 50px -12px rgba(15, 23, 42, 0.25)',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              margin: 'auto',
+            }}
+          >
             {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-200 bg-white flex items-start justify-between shrink-0">
-              <div>
-                <h3 className="text-xl font-bold text-slate-900 tracking-tight">{UI_STRINGS.appAppProcurementPposPage.ratePPOPerformance}</h3>
-                <p className="text-xs text-slate-500 mt-0.5">{UI_STRINGS.common.copyjcbnww}</p>
+            <div style={{ padding: '16px 24px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexShrink: 0 }}>
+              <div style={{ minWidth: 0 }}>
+                <h3 style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', margin: 0, lineHeight: 1.3 }}>
+                  {UI_STRINGS.appAppProcurementPposPage.ratePPOPerformance}
+                </h3>
+                <p style={{ fontSize: 12, color: '#64748b', margin: '3px 0 0 0', lineHeight: 1.4 }}>
+                  {UI_STRINGS.common.copyjcbnww}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedPpoForRating(null)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition-colors"
+                className="btn btn-ghost btn-sm"
+                style={{ height: 32, minHeight: 32, width: 32, padding: 0, flexShrink: 0 }}
                 aria-label={UI_STRINGS.common.close}
               >
-                <X className="w-5 h-5" />
+                <X size={18} />
               </button>
             </div>
 
             {/* Modal Body */}
-            <div className="p-6 overflow-y-auto flex-1 space-y-4">
+            <div style={{ padding: '18px 24px', overflowY: 'auto', flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
               {/* Returned for Correction Alert Banner */}
               {selectedPpoForRating.vendorRating?.status === 'RETURNED_FOR_CORRECTION' && (
-                <div className="p-3.5 bg-purple-50 border border-purple-200 rounded-xl text-xs text-purple-900 flex items-start gap-2.5 shadow-sm">
-                  <RotateCcw className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
+                <div
+                  style={{
+                    padding: '12px 16px',
+                    background: '#faf5ff',
+                    border: '1px solid #e9d5ff',
+                    borderRadius: 10,
+                    fontSize: 12,
+                    color: '#581c87',
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                    flexShrink: 0,
+                  }}
+                >
+                  <RotateCcw size={16} style={{ color: '#9333ea', flexShrink: 0, marginTop: 2 }} />
                   <div>
-                    <div className="font-bold text-purple-950">{UI_STRINGS.appAppProcurementPposPage.returnedByProjectApproverForCorrection}</div>
-                    <div className="mt-1 text-purple-800">
-                      <strong>{UI_STRINGS.appAppProcurementPposPage.approverFeedback}</strong> {selectedPpoForRating.vendorRating?.returnReason || UI_STRINGS.appAppProcurementPposPage.pleaseReviewScoresAndCategoryCommentsAndResubmit}
+                    <div style={{ fontWeight: 700, color: '#3b0764' }}>{UI_STRINGS.appAppProcurementPposPage.returnedByProjectApproverForCorrection}</div>
+                    <div style={{ marginTop: 4, color: '#6b21a8', lineHeight: 1.45 }}>
+                      <strong>{UI_STRINGS.appAppProcurementPposPage.approverFeedback}</strong>{' '}
+                      {selectedPpoForRating.vendorRating?.returnReason || UI_STRINGS.appAppProcurementPposPage.pleaseReviewScoresAndCategoryCommentsAndResubmit}
                     </div>
                   </div>
                 </div>
               )}
 
               {/* PPO Summary Card */}
-              <div className="border border-slate-200 rounded-xl bg-white p-4 shadow-sm">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg border border-slate-200 bg-slate-50/50 flex items-center justify-center shrink-0 text-slate-500">
-                      <FileText className="w-5 h-5 text-slate-600" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-medium text-slate-500">{UI_STRINGS.common.pPONumber}</div>
-                      <div className="text-sm font-bold text-slate-900 font-mono truncate">{selectedPpoForRating.ppoNumber}</div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 sm:pl-4 pt-3 sm:pt-0">
-                    <div className="w-10 h-10 rounded-lg border border-slate-200 bg-slate-50/50 flex items-center justify-center shrink-0 text-slate-500">
-                      <Building2 className="w-5 h-5 text-slate-600" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-medium text-slate-500">{UI_STRINGS.common.vendor}</div>
-                      <div className="text-sm font-bold text-slate-900 truncate" title={selectedPpoForRating.vendor?.name}>
-                        {selectedPpoForRating.vendor?.name}
+              <div
+                style={{
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 10,
+                  background: '#ffffff',
+                  padding: '14px 18px',
+                  flexShrink: 0,
+                }}
+              >
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+                  {[
+                    {
+                      key: 'ppo-number',
+                      flex: '0.8 1 155px',
+                      icon: <FileText size={18} style={{ color: '#475569' }} />,
+                      label: UI_STRINGS.common.pPONumber,
+                      value: selectedPpoForRating.ppoNumber,
+                      valueStyle: { fontFamily: 'monospace', fontWeight: 700, color: '#0f172a' },
+                      title: selectedPpoForRating.ppoNumber,
+                    },
+                    {
+                      key: 'vendor',
+                      flex: '1.6 1 250px',
+                      icon: <Building2 size={18} style={{ color: '#475569' }} />,
+                      label: UI_STRINGS.common.vendor,
+                      value: selectedPpoForRating.vendor?.name,
+                      valueStyle: { fontWeight: 700, color: '#0f172a' },
+                      title: selectedPpoForRating.vendor?.name,
+                    },
+                    {
+                      key: 'project',
+                      flex: '1.5 1 240px',
+                      icon: <Landmark size={18} style={{ color: '#475569' }} />,
+                      label: UI_STRINGS.common.project,
+                      value: selectedPpoForRating.project?.name,
+                      valueStyle: { fontWeight: 700, color: '#0f172a' },
+                      title: selectedPpoForRating.project?.name,
+                    },
+                    {
+                      key: 'order-value',
+                      flex: '0.7 1 130px',
+                      icon: <Database size={18} style={{ color: '#475569' }} />,
+                      label: UI_STRINGS.common.orderValue,
+                      prefix: UI_STRINGS.common.copy1g8b5tg,
+                      value: (selectedPpoForRating.totalValue || selectedPpoForRating.totalAmount || 0).toLocaleString(I18N_CONFIG.defaultLocale),
+                      valueStyle: { fontFamily: 'monospace', fontWeight: 700, color: '#059669' },
+                      title: undefined,
+                    },
+                  ].map((item) => (
+                    <div key={item.key} style={{ flex: item.flex, display: 'flex', alignItems: 'flex-start', gap: 12, minWidth: 0 }}>
+                      <div
+                        style={{
+                          width: 38,
+                          height: 38,
+                          borderRadius: 8,
+                          border: '1px solid #e2e8f0',
+                          background: '#f8fafc',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {item.icon}
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', lineHeight: 1.3 }}>{item.label}</div>
+                        <div
+                          style={{
+                            fontSize: 13,
+                            lineHeight: 1.4,
+                            whiteSpace: 'normal',
+                            overflowWrap: 'anywhere',
+                            ...item.valueStyle,
+                          }}
+                          title={item.title}
+                        >
+                          {'prefix' in item ? item.prefix : null}{item.value}
+                        </div>
                       </div>
                     </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 sm:pl-4 pt-3 sm:pt-0">
-                    <div className="w-10 h-10 rounded-lg border border-slate-200 bg-slate-50/50 flex items-center justify-center shrink-0 text-slate-500">
-                      <Landmark className="w-5 h-5 text-slate-600" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-medium text-slate-500">{UI_STRINGS.common.project}</div>
-                      <div className="text-sm font-bold text-slate-900 truncate" title={selectedPpoForRating.project?.name}>
-                        {selectedPpoForRating.project?.name}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 sm:pl-4 pt-3 sm:pt-0">
-                    <div className="w-10 h-10 rounded-lg border border-slate-200 bg-slate-50/50 flex items-center justify-center shrink-0 text-slate-500">
-                      <Database className="w-5 h-5 text-slate-600" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-medium text-slate-500">{UI_STRINGS.common.orderValue}</div>
-                      <div className="text-sm font-bold text-emerald-600 font-mono">{UI_STRINGS.common.copy1g8b5tg}{(selectedPpoForRating.totalValue || selectedPpoForRating.totalAmount || 0).toLocaleString(I18N_CONFIG.defaultLocale)}
-                      </div>
-                    </div>
-                  </div>
+                  ))}
                 </div>
               </div>
 
               {/* Computed Overall Performance Rating Banner */}
-              <div className="bg-[#eff6ff] border border-[#bfdbfe] rounded-xl p-4 flex items-center justify-between shadow-sm">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center shrink-0 text-blue-600">
-                    <BarChart3 className="w-5 h-5 text-blue-600" />
+              <div
+                style={{
+                  background: '#eff6ff',
+                  border: '1px solid #bfdbfe',
+                  borderRadius: 10,
+                  padding: '14px 18px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                  flexShrink: 0,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                  <div
+                    style={{
+                      width: 38,
+                      height: 38,
+                      borderRadius: 8,
+                      background: '#dbeafe',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <BarChart3 size={18} style={{ color: '#1d4ed8' }} />
                   </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-900">{UI_STRINGS.appAppProcurementPposPage.computedOverallPerformanceRating}</h4>
-                    <p className="text-xs text-slate-500 mt-0.5">{UI_STRINGS.appAppProcurementPposPage.weightedAccordingToApprovedCompanyPolicy10To50}</p>
+                  <div style={{ minWidth: 0 }}>
+                    <h4 style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', margin: 0, textTransform: 'uppercase', letterSpacing: '0.02em' }}>
+                      {UI_STRINGS.appAppProcurementPposPage.computedOverallPerformanceRating}
+                    </h4>
+                    <p style={{ fontSize: 12, color: '#64748b', margin: '2px 0 0 0' }}>
+                      {UI_STRINGS.appAppProcurementPposPage.weightedAccordingToApprovedCompanyPolicy10To50}
+                    </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Star className="w-7 h-7 text-amber-400 fill-amber-400 shrink-0" />
-                  <span className="text-3xl font-extrabold text-[#1e3a8a] tracking-tight">{Number(calculatedOverallScore).toFixed(1)}</span>
-                  <span className="text-base font-semibold text-slate-500">{UI_STRINGS.common.copybqfq57}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                  <Star size={24} style={{ color: '#f59e0b', fill: '#f59e0b', flexShrink: 0 }} />
+                  <span style={{ fontSize: 28, fontWeight: 800, color: '#1e3a8a', fontFamily: 'monospace', lineHeight: 1 }}>
+                    {Number(calculatedOverallScore).toFixed(1)}
+                  </span>
+                  <span style={{ fontSize: 14, fontWeight: 600, color: '#64748b' }}>{UI_STRINGS.common.copybqfq57}</span>
                 </div>
               </div>
 
               {ratingError && (
-                <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-center gap-2 shadow-sm">
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                <div
+                  style={{
+                    padding: '12px 16px',
+                    background: '#fff1f2',
+                    border: '1px solid #fecdd3',
+                    borderRadius: 10,
+                    fontSize: 12,
+                    color: '#9f1239',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    flexShrink: 0,
+                  }}
+                >
+                  <AlertCircle size={16} style={{ color: '#e11d48', flexShrink: 0 }} />
                   <span>{ratingError}</span>
                 </div>
               )}
 
               {/* Performance Evaluation Criteria Table */}
-              <div className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
-                <div className="px-5 py-3 border-b border-slate-200 bg-white flex items-center justify-between flex-wrap gap-2">
-                  <h4 className="text-sm font-bold text-slate-900">{UI_STRINGS.appAppProcurementPposPage.performanceEvaluation1To5Stars}</h4>
-                  <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                    <Info className="w-4 h-4 text-blue-500 shrink-0" />
+              <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden', background: '#ffffff', flexShrink: 0 }}>
+                <div
+                  style={{
+                    padding: '11px 18px',
+                    borderBottom: '1px solid #e2e8f0',
+                    background: '#f8fafc',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: 8,
+                  }}
+                >
+                  <h4 style={{ fontSize: 13, fontWeight: 700, color: '#1e3a8a', margin: 0, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                    {UI_STRINGS.appAppProcurementPposPage.performanceEvaluation1To5Stars}
+                  </h4>
+                  <div style={{ fontSize: 12, color: '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Info size={15} style={{ color: '#2563eb', flexShrink: 0 }} />
                     <span>{UI_STRINGS.appAppProcurementPposPage.pleaseRateEachCriterionBasedOnActualExecutionPerformanceOfThisPPO}</span>
                   </div>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50/75 text-[11px] font-bold text-slate-700 tracking-wider">
-                        <th className="py-3 px-3 text-center border-r border-slate-200 w-12">{UI_STRINGS.common.copyak280i}</th>
-                        <th className="py-3 px-4 border-r border-slate-200 min-w-[280px]">{UI_STRINGS.appAppProcurementPposPage.evaluationCriteria}</th>
-                        <th className="py-3 px-3 text-center border-r border-slate-200 w-24">{UI_STRINGS.appAppProcurementPposPage.weight}</th>
-                        <th className="py-3 px-3 text-center border-r border-slate-200 w-36">{UI_STRINGS.appAppProcurementPposPage.yourRating1To5}</th>
-                        <th className="py-3 px-4 min-w-[340px]">{UI_STRINGS.appAppProcurementPposPage.observationsComments}</th>
+                <div style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: 340 }}>
+                  <table style={{ width: '100%', minWidth: 780, textAlign: 'left', borderCollapse: 'collapse' }}>
+                    <thead style={{ position: 'sticky', top: 0, zIndex: 1, background: '#f8fafc' }}>
+                      <tr style={{ borderBottom: '1px solid #e2e8f0', fontSize: 11, fontWeight: 700, color: '#1e3a8a', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+                        <th style={{ padding: '10px 10px', textAlign: 'center', borderRight: '1px solid #e2e8f0', width: 48 }}>{UI_STRINGS.common.copyak280i}</th>
+                        <th style={{ padding: '10px 14px', borderRight: '1px solid #e2e8f0', minWidth: 240 }}>{UI_STRINGS.appAppProcurementPposPage.evaluationCriteria}</th>
+                        <th style={{ padding: '10px 10px', textAlign: 'center', borderRight: '1px solid #e2e8f0', width: 88 }}>{UI_STRINGS.appAppProcurementPposPage.weight}</th>
+                        <th style={{ padding: '10px 12px', textAlign: 'center', borderRight: '1px solid #e2e8f0', width: 140 }}>{UI_STRINGS.appAppProcurementPposPage.yourRating1To5}</th>
+                        <th style={{ padding: '10px 14px', minWidth: 260 }}>{UI_STRINGS.appAppProcurementPposPage.observationsComments}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200 text-xs">
-                      {/* Row 1: Quality */}
-                      <tr>
-                        <td className="py-3.5 px-3 text-center font-bold text-slate-700 border-r border-slate-200 align-middle">{UI_STRINGS.common.copyefwnq4}</td>
-                        <td className="py-3.5 px-4 border-r border-slate-200 align-middle">
-                          <div className="font-bold text-slate-900 text-xs">{UI_STRINGS.appAppProcurementPposPage.qualityOfGoodsWorkmanship}</div>
-                          <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">{UI_STRINGS.appAppProcurementPposPage.materialQualityWorkmanshipSpecificationsDefectsAndTestCertificates}</div>
-                        </td>
-                        <td className="py-3.5 px-3 text-center border-r border-slate-200 align-middle">
-                          <span className="inline-flex items-center justify-center px-2.5 py-1 text-xs font-bold text-blue-600 bg-blue-50 border border-blue-200/60 rounded">{UI_STRINGS.appAppProcurementPposPage.copymu73xl}</span>
-                        </td>
-                        <td className="py-3.5 px-3 text-center border-r border-slate-200 align-middle">
-                          <div className="relative inline-block w-28">
-                            <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <select
-                              value={ratingForm.qualityScore}
-                              onChange={(e) => setRatingForm({ ...ratingForm, qualityScore: Number(e.target.value) })}
-                              className="w-full appearance-none pl-8 pr-7 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 text-center cursor-pointer hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-sm"
+                    <tbody>
+                      {([
+                        {
+                          indexLabel: UI_STRINGS.common.copyefwnq4,
+                          title: UI_STRINGS.appAppProcurementPposPage.qualityOfGoodsWorkmanship,
+                          description: UI_STRINGS.appAppProcurementPposPage.materialQualityWorkmanshipSpecificationsDefectsAndTestCertificates,
+                          weight: UI_STRINGS.appAppProcurementPposPage.copymu73xl,
+                          scoreKey: 'qualityScore',
+                          commentKey: 'qualityComments',
+                          placeholder: UI_STRINGS.appAppProcurementPposPage.observationsOnMaterialsFinishesDefectsAndTestCertificates,
+                        },
+                        {
+                          indexLabel: UI_STRINGS.common.copyf9vgt1,
+                          title: UI_STRINGS.appAppProcurementPposPage.deliveryScheduleAdherence,
+                          description: UI_STRINGS.appAppProcurementPposPage.deliveryMilestoneComplianceLeadTimeManagementDelaysOrExpediteResponsiveness,
+                          weight: UI_STRINGS.appAppProcurementPposPage.copy7g96cf,
+                          scoreKey: 'deliveryScore',
+                          commentKey: 'deliveryComments',
+                          placeholder: UI_STRINGS.appAppProcurementPposPage.observationsOnMilestoneComplianceLeadTimesAndDelays,
+                        },
+                        {
+                          indexLabel: UI_STRINGS.common.copyezvv42,
+                          title: UI_STRINGS.appAppProcurementPposPage.costCommercialCompliance,
+                          description: UI_STRINGS.appAppProcurementPposPage.billingAccuracyInvoiceSubmissionTimelinessAbsenceOfDisputedVariationClaims,
+                          weight: UI_STRINGS.appAppProcurementPposPage.copy1lepepa,
+                          scoreKey: 'commercialComplianceScore',
+                          commentKey: 'commercialComments',
+                          placeholder: UI_STRINGS.appAppProcurementPposPage.observationsOnBillingAccuracyInvoicesAndVariationClaims,
+                        },
+                        {
+                          indexLabel: UI_STRINGS.common.copydlxun7,
+                          title: UI_STRINGS.appAppProcurementPposPage.responsivenessSiteCoordination,
+                          description: UI_STRINGS.appAppProcurementPposPage.supervisionOnSiteIssueResolutionAgilityProactiveCommunicationAndCoordination,
+                          weight: UI_STRINGS.appAppProcurementPposPage.copy1sf41re,
+                          scoreKey: 'responsivenessScore',
+                          commentKey: 'responsivenessComments',
+                          placeholder: UI_STRINGS.appAppProcurementPposPage.observationsOnSupervisionIssueResolutionAndCommunication,
+                        },
+                        {
+                          indexLabel: UI_STRINGS.common.copydby8y8,
+                          title: UI_STRINGS.appAppProcurementPposPage.documentationCommercialClosure,
+                          description: UI_STRINGS.appAppProcurementPposPage.handoverCertificatesWarrantyCardsAsBuiltDrawingsStatutoryClearanceSubmission,
+                          weight: UI_STRINGS.appAppProcurementPposPage.copynd2j77,
+                          scoreKey: 'documentationClosureScore',
+                          commentKey: 'documentationComments',
+                          placeholder: UI_STRINGS.appAppProcurementPposPage.observationsOnHandoverCertificatesWarrantiesAndAsBuiltDocuments,
+                        },
+                      ] as const).map((criterion, index, rows) => (
+                        <tr
+                          key={criterion.scoreKey}
+                          style={{ borderBottom: index < rows.length - 1 ? '1px solid #e2e8f0' : 'none', fontSize: 12 }}
+                        >
+                          <td style={{ padding: '12px 10px', textAlign: 'center', fontWeight: 700, color: '#334155', borderRight: '1px solid #e2e8f0', verticalAlign: 'middle' }}>
+                            {criterion.indexLabel}
+                          </td>
+                          <td style={{ padding: '12px 14px', borderRight: '1px solid #e2e8f0', verticalAlign: 'middle' }}>
+                            <div style={{ fontWeight: 700, color: '#0f172a', fontSize: 12, lineHeight: 1.35 }}>{criterion.title}</div>
+                            <div style={{ fontSize: 11, color: '#64748b', marginTop: 3, lineHeight: 1.4 }}>{criterion.description}</div>
+                          </td>
+                          <td style={{ padding: '12px 10px', textAlign: 'center', borderRight: '1px solid #e2e8f0', verticalAlign: 'middle' }}>
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                padding: '4px 10px',
+                                fontSize: 12,
+                                fontWeight: 700,
+                                color: '#1d4ed8',
+                                background: '#eff6ff',
+                                border: '1px solid #bfdbfe',
+                                borderRadius: 6,
+                              }}
                             >
-                              <option value={5}>{UI_STRINGS.appAppProcurementPposPage.copy131sox2}</option>
-                              <option value={4}>{UI_STRINGS.appAppProcurementPposPage.copy1ii4svd}</option>
-                              <option value={3}>{UI_STRINGS.appAppProcurementPposPage.copy1k6d3bg}</option>
-                              <option value={2}>{UI_STRINGS.appAppProcurementPposPage.copy3o2tsf}</option>
-                              <option value={1}>{UI_STRINGS.appAppProcurementPposPage.copyz9fvn6}</option>
-                            </select>
-                            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4 align-middle">
-                          <textarea
-                            rows={2}
-                            placeholder={UI_STRINGS.appAppProcurementPposPage.observationsOnMaterialsFinishesDefectsAndTestCertificates}
-                            value={ratingForm.qualityComments}
-                            onChange={(e) => setRatingForm({ ...ratingForm, qualityComments: e.target.value })}
-                            className="w-full text-xs p-2.5 bg-white border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 resize-none transition-colors"
-                          />
-                        </td>
-                      </tr>
-
-                      {/* Row 2: Delivery */}
-                      <tr>
-                        <td className="py-3.5 px-3 text-center font-bold text-slate-700 border-r border-slate-200 align-middle">{UI_STRINGS.common.copyf9vgt1}</td>
-                        <td className="py-3.5 px-4 border-r border-slate-200 align-middle">
-                          <div className="font-bold text-slate-900 text-xs">{UI_STRINGS.appAppProcurementPposPage.deliveryScheduleAdherence}</div>
-                          <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">{UI_STRINGS.appAppProcurementPposPage.deliveryMilestoneComplianceLeadTimeManagementDelaysOrExpediteResponsiveness}</div>
-                        </td>
-                        <td className="py-3.5 px-3 text-center border-r border-slate-200 align-middle">
-                          <span className="inline-flex items-center justify-center px-2.5 py-1 text-xs font-bold text-blue-600 bg-blue-50 border border-blue-200/60 rounded">{UI_STRINGS.appAppProcurementPposPage.copy7g96cf}</span>
-                        </td>
-                        <td className="py-3.5 px-3 text-center border-r border-slate-200 align-middle">
-                          <div className="relative inline-block w-28">
-                            <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <select
-                              value={ratingForm.deliveryScore}
-                              onChange={(e) => setRatingForm({ ...ratingForm, deliveryScore: Number(e.target.value) })}
-                              className="w-full appearance-none pl-8 pr-7 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 text-center cursor-pointer hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-sm"
-                            >
-                              <option value={5}>{UI_STRINGS.appAppProcurementPposPage.copy131sox2}</option>
-                              <option value={4}>{UI_STRINGS.appAppProcurementPposPage.copy1ii4svd}</option>
-                              <option value={3}>{UI_STRINGS.appAppProcurementPposPage.copy1k6d3bg}</option>
-                              <option value={2}>{UI_STRINGS.appAppProcurementPposPage.copy3o2tsf}</option>
-                              <option value={1}>{UI_STRINGS.appAppProcurementPposPage.copyz9fvn6}</option>
-                            </select>
-                            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4 align-middle">
-                          <textarea
-                            rows={2}
-                            placeholder={UI_STRINGS.appAppProcurementPposPage.observationsOnMilestoneComplianceLeadTimesAndDelays}
-                            value={ratingForm.deliveryComments}
-                            onChange={(e) => setRatingForm({ ...ratingForm, deliveryComments: e.target.value })}
-                            className="w-full text-xs p-2.5 bg-white border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 resize-none transition-colors"
-                          />
-                        </td>
-                      </tr>
-
-                      {/* Row 3: Cost & Commercial */}
-                      <tr>
-                        <td className="py-3.5 px-3 text-center font-bold text-slate-700 border-r border-slate-200 align-middle">{UI_STRINGS.common.copyezvv42}</td>
-                        <td className="py-3.5 px-4 border-r border-slate-200 align-middle">
-                          <div className="font-bold text-slate-900 text-xs">{UI_STRINGS.appAppProcurementPposPage.costCommercialCompliance}</div>
-                          <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">{UI_STRINGS.appAppProcurementPposPage.billingAccuracyInvoiceSubmissionTimelinessAbsenceOfDisputedVariationClaims}</div>
-                        </td>
-                        <td className="py-3.5 px-3 text-center border-r border-slate-200 align-middle">
-                          <span className="inline-flex items-center justify-center px-2.5 py-1 text-xs font-bold text-blue-600 bg-blue-50 border border-blue-200/60 rounded">{UI_STRINGS.appAppProcurementPposPage.copy1lepepa}</span>
-                        </td>
-                        <td className="py-3.5 px-3 text-center border-r border-slate-200 align-middle">
-                          <div className="relative inline-block w-28">
-                            <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <select
-                              value={ratingForm.commercialComplianceScore}
-                              onChange={(e) => setRatingForm({ ...ratingForm, commercialComplianceScore: Number(e.target.value) })}
-                              className="w-full appearance-none pl-8 pr-7 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 text-center cursor-pointer hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-sm"
-                            >
-                              <option value={5}>{UI_STRINGS.appAppProcurementPposPage.copy131sox2}</option>
-                              <option value={4}>{UI_STRINGS.appAppProcurementPposPage.copy1ii4svd}</option>
-                              <option value={3}>{UI_STRINGS.appAppProcurementPposPage.copy1k6d3bg}</option>
-                              <option value={2}>{UI_STRINGS.appAppProcurementPposPage.copy3o2tsf}</option>
-                              <option value={1}>{UI_STRINGS.appAppProcurementPposPage.copyz9fvn6}</option>
-                            </select>
-                            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4 align-middle">
-                          <textarea
-                            rows={2}
-                            placeholder={UI_STRINGS.appAppProcurementPposPage.observationsOnBillingAccuracyInvoicesAndVariationClaims}
-                            value={ratingForm.commercialComments}
-                            onChange={(e) => setRatingForm({ ...ratingForm, commercialComments: e.target.value })}
-                            className="w-full text-xs p-2.5 bg-white border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 resize-none transition-colors"
-                          />
-                        </td>
-                      </tr>
-
-                      {/* Row 4: Responsiveness */}
-                      <tr>
-                        <td className="py-3.5 px-3 text-center font-bold text-slate-700 border-r border-slate-200 align-middle">{UI_STRINGS.common.copydlxun7}</td>
-                        <td className="py-3.5 px-4 border-r border-slate-200 align-middle">
-                          <div className="font-bold text-slate-900 text-xs">{UI_STRINGS.appAppProcurementPposPage.responsivenessSiteCoordination}</div>
-                          <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">{UI_STRINGS.appAppProcurementPposPage.supervisionOnSiteIssueResolutionAgilityProactiveCommunicationAndCoordination}</div>
-                        </td>
-                        <td className="py-3.5 px-3 text-center border-r border-slate-200 align-middle">
-                          <span className="inline-flex items-center justify-center px-2.5 py-1 text-xs font-bold text-blue-600 bg-blue-50 border border-blue-200/60 rounded">{UI_STRINGS.appAppProcurementPposPage.copy1sf41re}</span>
-                        </td>
-                        <td className="py-3.5 px-3 text-center border-r border-slate-200 align-middle">
-                          <div className="relative inline-block w-28">
-                            <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <select
-                              value={ratingForm.responsivenessScore}
-                              onChange={(e) => setRatingForm({ ...ratingForm, responsivenessScore: Number(e.target.value) })}
-                              className="w-full appearance-none pl-8 pr-7 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 text-center cursor-pointer hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-sm"
-                            >
-                              <option value={5}>{UI_STRINGS.appAppProcurementPposPage.copy131sox2}</option>
-                              <option value={4}>{UI_STRINGS.appAppProcurementPposPage.copy1ii4svd}</option>
-                              <option value={3}>{UI_STRINGS.appAppProcurementPposPage.copy1k6d3bg}</option>
-                              <option value={2}>{UI_STRINGS.appAppProcurementPposPage.copy3o2tsf}</option>
-                              <option value={1}>{UI_STRINGS.appAppProcurementPposPage.copyz9fvn6}</option>
-                            </select>
-                            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4 align-middle">
-                          <textarea
-                            rows={2}
-                            placeholder={UI_STRINGS.appAppProcurementPposPage.observationsOnSupervisionIssueResolutionAndCommunication}
-                            value={ratingForm.responsivenessComments}
-                            onChange={(e) => setRatingForm({ ...ratingForm, responsivenessComments: e.target.value })}
-                            className="w-full text-xs p-2.5 bg-white border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 resize-none transition-colors"
-                          />
-                        </td>
-                      </tr>
-
-                      {/* Row 5: Documentation */}
-                      <tr>
-                        <td className="py-3.5 px-3 text-center font-bold text-slate-700 border-r border-slate-200 align-middle">{UI_STRINGS.common.copydby8y8}</td>
-                        <td className="py-3.5 px-4 border-r border-slate-200 align-middle">
-                          <div className="font-bold text-slate-900 text-xs">{UI_STRINGS.appAppProcurementPposPage.documentationCommercialClosure}</div>
-                          <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">{UI_STRINGS.appAppProcurementPposPage.handoverCertificatesWarrantyCardsAsBuiltDrawingsStatutoryClearanceSubmission}</div>
-                        </td>
-                        <td className="py-3.5 px-3 text-center border-r border-slate-200 align-middle">
-                          <span className="inline-flex items-center justify-center px-2.5 py-1 text-xs font-bold text-blue-600 bg-blue-50 border border-blue-200/60 rounded">{UI_STRINGS.appAppProcurementPposPage.copynd2j77}</span>
-                        </td>
-                        <td className="py-3.5 px-3 text-center border-r border-slate-200 align-middle">
-                          <div className="relative inline-block w-28">
-                            <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <select
-                              value={ratingForm.documentationClosureScore}
-                              onChange={(e) => setRatingForm({ ...ratingForm, documentationClosureScore: Number(e.target.value) })}
-                              className="w-full appearance-none pl-8 pr-7 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 text-center cursor-pointer hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-sm"
-                            >
-                              <option value={5}>{UI_STRINGS.appAppProcurementPposPage.copy131sox2}</option>
-                              <option value={4}>{UI_STRINGS.appAppProcurementPposPage.copy1ii4svd}</option>
-                              <option value={3}>{UI_STRINGS.appAppProcurementPposPage.copy1k6d3bg}</option>
-                              <option value={2}>{UI_STRINGS.appAppProcurementPposPage.copy3o2tsf}</option>
-                              <option value={1}>{UI_STRINGS.appAppProcurementPposPage.copyz9fvn6}</option>
-                            </select>
-                            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4 align-middle">
-                          <textarea
-                            rows={2}
-                            placeholder={UI_STRINGS.appAppProcurementPposPage.observationsOnHandoverCertificatesWarrantiesAndAsBuiltDocuments}
-                            value={ratingForm.documentationComments}
-                            onChange={(e) => setRatingForm({ ...ratingForm, documentationComments: e.target.value })}
-                            className="w-full text-xs p-2.5 bg-white border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 resize-none transition-colors"
-                          />
-                        </td>
-                      </tr>
+                              {criterion.weight}
+                            </span>
+                          </td>
+                          <td style={{ padding: '12px 12px', textAlign: 'center', borderRight: '1px solid #e2e8f0', verticalAlign: 'middle' }}>
+                            <div style={{ position: 'relative', display: 'inline-block', width: 112 }}>
+                              <Star size={14} style={{ color: '#f59e0b', fill: '#f59e0b', position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                              <select
+                                value={ratingForm[criterion.scoreKey]}
+                                onChange={(e) => setRatingForm({ ...ratingForm, [criterion.scoreKey]: Number(e.target.value) })}
+                                style={{
+                                  width: '100%',
+                                  height: 36,
+                                  minHeight: 36,
+                                  appearance: 'none',
+                                  padding: '0 26px 0 28px',
+                                  background: '#ffffff',
+                                  border: '1px solid #cbd5e1',
+                                  borderRadius: 8,
+                                  fontSize: 12,
+                                  fontWeight: 700,
+                                  color: '#0f172a',
+                                  textAlign: 'center',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {[
+                                  { value: 5, label: UI_STRINGS.appAppProcurementPposPage.copy131sox2 },
+                                  { value: 4, label: UI_STRINGS.appAppProcurementPposPage.copy1ii4svd },
+                                  { value: 3, label: UI_STRINGS.appAppProcurementPposPage.copy1k6d3bg },
+                                  { value: 2, label: UI_STRINGS.appAppProcurementPposPage.copy3o2tsf },
+                                  { value: 1, label: UI_STRINGS.appAppProcurementPposPage.copyz9fvn6 },
+                                ].map((option) => (
+                                  <option key={option.value} value={option.value}>{option.label}</option>
+                                ))}
+                              </select>
+                              <ChevronDown size={14} style={{ color: '#64748b', position: 'absolute', right: 9, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                            </div>
+                          </td>
+                          <td style={{ padding: '12px 14px', verticalAlign: 'middle' }}>
+                            <textarea
+                              rows={2}
+                              placeholder={criterion.placeholder}
+                              value={ratingForm[criterion.commentKey]}
+                              onChange={(e) => setRatingForm({ ...ratingForm, [criterion.commentKey]: e.target.value })}
+                              style={{
+                                width: '100%',
+                                minHeight: 54,
+                                padding: '8px 10px',
+                                background: '#ffffff',
+                                border: '1px solid #cbd5e1',
+                                borderRadius: 8,
+                                fontSize: 12,
+                                lineHeight: 1.45,
+                                color: '#1e293b',
+                                resize: 'vertical',
+                              }}
+                            />
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
               </div>
 
               {/* Overall Areas for Improvement & Recommendations */}
-              <div className="border border-slate-200 rounded-xl bg-white p-4 shadow-sm space-y-2.5">
-                <div className="flex items-start gap-2.5">
-                  <SquarePen className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
+              <div
+                style={{
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 10,
+                  background: '#ffffff',
+                  padding: '14px 18px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                  flexShrink: 0,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                  <SquarePen size={16} style={{ color: '#2563eb', marginTop: 2, flexShrink: 0 }} />
                   <div>
-                    <h4 className="text-xs font-bold text-slate-900">{UI_STRINGS.common.overallAreasForImprovementRecommendations}</h4>
-                    <p className="text-[11px] text-slate-500 mt-0.5">{UI_STRINGS.appAppProcurementPposPage.summarizeKeyStrengthsRecurringBottlenecksSpecificCorrectiveActionsExpectedFromTheVendorAndRecommendationsForFutureOrders}</p>
+                    <h4 style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', margin: 0, textTransform: 'uppercase', letterSpacing: '0.02em' }}>
+                      {UI_STRINGS.common.overallAreasForImprovementRecommendations}
+                    </h4>
+                    <p style={{ fontSize: 11, color: '#64748b', margin: '3px 0 0 0', lineHeight: 1.4 }}>
+                      {UI_STRINGS.appAppProcurementPposPage.summarizeKeyStrengthsRecurringBottlenecksSpecificCorrectiveActionsExpectedFromTheVendorAndRecommendationsForFutureOrders}
+                    </p>
                   </div>
                 </div>
                 <textarea
@@ -1124,27 +1254,37 @@ export default function PposDeskPage() {
                   placeholder={UI_STRINGS.appAppProcurementPposPage.summarizeRecurringIssuesCorrectiveActionsAndRecommendationsForFutureOrders}
                   value={ratingForm.overallImprovement}
                   onChange={(e) => setRatingForm({ ...ratingForm, overallImprovement: e.target.value })}
-                  className="w-full text-xs p-3 bg-white border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 resize-none transition-colors"
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    background: '#ffffff',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: 8,
+                    fontSize: 12,
+                    lineHeight: 1.5,
+                    color: '#1e293b',
+                    resize: 'vertical',
+                  }}
                 />
               </div>
             </div>
 
             {/* Footer Actions */}
-            <div className="px-6 py-3.5 border-t border-slate-200 bg-white flex items-center justify-between shrink-0">
+            <div style={{ padding: '14px 24px', borderTop: '1px solid #e2e8f0', background: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
               <button
                 type="button"
                 onClick={() => setSelectedPpoForRating(null)}
-                className="px-5 py-2 border border-slate-300 text-slate-700 font-semibold text-xs rounded-lg hover:bg-slate-50 hover:text-slate-900 transition-colors"
+                className="btn btn-secondary"
               >{UI_STRINGS.common.cancel}</button>
 
-              <div className="flex items-center gap-3">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <button
                   type="button"
                   disabled={submittingRating}
                   onClick={() => handleSaveOrSubmitRating('DRAFT')}
-                  className="px-4 py-2 border border-slate-300 text-slate-700 font-semibold text-xs rounded-lg hover:bg-slate-50 hover:text-slate-900 flex items-center gap-2 transition-colors disabled:opacity-50"
+                  className="btn btn-secondary"
                 >
-                  <Save className="w-4 h-4 text-slate-600" />
+                  <Save size={15} />
                   <span>{submittingRating ? UI_STRINGS.common.saving : UI_STRINGS.common.saveDraft}</span>
                 </button>
 
@@ -1152,9 +1292,9 @@ export default function PposDeskPage() {
                   type="button"
                   disabled={submittingRating}
                   onClick={() => handleSaveOrSubmitRating('SUBMIT')}
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-lg shadow-sm flex items-center gap-2 transition-colors disabled:opacity-50"
+                  className="btn btn-primary"
                 >
-                  <Send className="w-4 h-4" />
+                  <Send size={15} />
                   <span>{submittingRating ? UI_STRINGS.common.submitting : UI_STRINGS.common.submitForProjectApproval}</span>
                 </button>
               </div>
@@ -1165,45 +1305,107 @@ export default function PposDeskPage() {
 
       {/* ── MODAL 2: VIEW RATING DETAIL MODAL ── */}
       {viewRatingPpo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 overflow-y-auto">
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-300 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 my-auto">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 overflow-y-auto"
+          style={PPO_MODAL_OVERLAY_STYLE}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 680,
+              maxHeight: 'calc(100vh - 56px)',
+              background: '#ffffff',
+              borderRadius: 12,
+              border: '1px solid #cbd5e1',
+              boxShadow: '0 25px 50px -12px rgba(15, 23, 42, 0.25)',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              margin: 'auto',
+            }}
+          >
             {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <Award className="w-4 h-4 text-blue-600" />{UI_STRINGS.common.pPOPerformanceAssessmentDetail}</h3>
-                <p className="text-xs text-slate-500 mt-0.5">{UI_STRINGS.appAppProcurementPposPage.order2}{viewRatingPpo.ppoNumber}{UI_STRINGS.appAppProcurementPposPage.vendor}{viewRatingPpo.vendor?.name}
-                </p>
+            <div style={{ padding: '14px 24px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexShrink: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 10,
+                    background: '#eff6ff',
+                    border: '1px solid #bfdbfe',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Award size={20} color="#1d4ed8" />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', margin: 0, lineHeight: 1.3 }}>
+                    {UI_STRINGS.common.pPOPerformanceAssessmentDetail}
+                  </h3>
+                  <p style={{ fontSize: 12, color: '#64748b', margin: '3px 0 0 0', lineHeight: 1.4 }}>
+                    {UI_STRINGS.appAppProcurementPposPage.order2}{' '}
+                    <span style={{ fontFamily: 'monospace', fontWeight: 600, color: '#334155' }}>
+                      {viewRatingPpo.ppoNumber}
+                    </span>
+                    {UI_STRINGS.appAppProcurementPposPage.vendor}
+                    <span style={{ fontWeight: 600, color: '#334155' }}>{viewRatingPpo.vendor?.name}</span>
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setViewRatingPpo(null)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+                className="btn btn-ghost btn-sm"
+                style={{ height: 32, minHeight: 32, width: 32, padding: 0, flexShrink: 0 }}
               >
-                <X className="w-5 h-5" />
+                <X size={18} />
               </button>
             </div>
 
             {/* Content */}
-            <div className="p-6 overflow-y-auto flex-1 space-y-4">
+            <div style={{ padding: '16px 24px', overflowY: 'auto', flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
               {/* Score card */}
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between">
+              <div
+                style={{
+                  padding: '12px 18px',
+                  background: 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 10,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 16,
+                  flexShrink: 0,
+                }}
+              >
                 <div>
-                  <div className="text-xs text-slate-500">{UI_STRINGS.appAppProcurementPposPage.overallRatingScore}</div>
-                  <div className="text-2xl font-black text-slate-900 font-mono mt-0.5">
-                    {viewRatingPpo.vendorRating?.overallScore || UI_STRINGS.common.copy4s9bsz} <span className="text-xs font-normal text-slate-500">{UI_STRINGS.common.copybqfq57}</span>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>
+                    {UI_STRINGS.appAppProcurementPposPage.overallRatingScore}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Star size={22} style={{ color: '#f59e0b', fill: '#f59e0b', flexShrink: 0 }} />
+                    <span style={{ fontSize: 28, fontWeight: 800, color: '#0f172a', fontFamily: 'monospace', lineHeight: 1 }}>
+                      {viewRatingPpo.vendorRating?.overallScore || UI_STRINGS.common.copy4s9bsz}
+                    </span>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: '#64748b' }}>{UI_STRINGS.common.copybqfq57}</span>
                   </div>
                 </div>
-                <div>
-                  <div className="text-xs text-slate-500 mb-1">{UI_STRINGS.common.status}</div>
+                <div style={{ textAlign: 'right' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>
+                    {UI_STRINGS.common.status}
+                  </div>
                   <span
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 4,
-                      padding: '4px 10px',
-                      borderRadius: 4,
-                      fontSize: 11,
+                      gap: 5,
+                      padding: '5px 12px',
+                      borderRadius: 9999,
+                      fontSize: 12,
                       fontWeight: 700,
                       ...getRatingBadgeStyle(viewRatingPpo.vendorRating?.status),
                     }}
@@ -1214,50 +1416,126 @@ export default function PposDeskPage() {
               </div>
 
               {/* Rubric Breakdown */}
-              <div className="space-y-2 border border-slate-200 rounded-lg p-3 bg-white text-xs">
-                <div className="font-bold text-slate-800 pb-1 border-b border-slate-100">{UI_STRINGS.appAppProcurementPposPage.criteriaScoreBreakdown}</div>
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <div>
-                    <span className="text-slate-500">{UI_STRINGS.appAppProcurementPposPage.quality30}</span>{' '}
-                    <strong className="font-mono">{viewRatingPpo.vendorRating?.qualityScore}{UI_STRINGS.common.copy1oc1xgf}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">{UI_STRINGS.appAppProcurementPposPage.delivery25}</span>{' '}
-                    <strong className="font-mono">{viewRatingPpo.vendorRating?.deliveryScore}{UI_STRINGS.common.copy1oc1xgf}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">{UI_STRINGS.appAppProcurementPposPage.commercial20}</span>{' '}
-                    <strong className="font-mono">{viewRatingPpo.vendorRating?.commercialComplianceScore}{UI_STRINGS.common.copy1oc1xgf}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">{UI_STRINGS.appAppProcurementPposPage.responsiveness15}</span>{' '}
-                    <strong className="font-mono">{viewRatingPpo.vendorRating?.responsivenessScore}{UI_STRINGS.common.copy1oc1xgf}</strong>
-                  </div>
-                  <div className="col-span-2">
-                    <span className="text-slate-500">{UI_STRINGS.appAppProcurementPposPage.documentation10}</span>{' '}
-                    <strong className="font-mono">{viewRatingPpo.vendorRating?.documentationClosureScore}{UI_STRINGS.common.copy1oc1xgf}</strong>
-                  </div>
+              <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, background: '#ffffff', overflow: 'hidden', flexShrink: 0 }}>
+                <div
+                  style={{
+                    padding: '9px 16px',
+                    background: '#f8fafc',
+                    borderBottom: '1px solid #e2e8f0',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: '#1e3a8a',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.04em',
+                  }}
+                >
+                  {UI_STRINGS.appAppProcurementPposPage.criteriaScoreBreakdown}
+                </div>
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+                    gap: 8,
+                    maxHeight: 176,
+                    overflowY: 'auto',
+                  }}
+                >
+                  {[
+                    { label: UI_STRINGS.appAppProcurementPposPage.quality30, score: viewRatingPpo.vendorRating?.qualityScore },
+                    { label: UI_STRINGS.appAppProcurementPposPage.delivery25, score: viewRatingPpo.vendorRating?.deliveryScore },
+                    { label: UI_STRINGS.appAppProcurementPposPage.commercial20, score: viewRatingPpo.vendorRating?.commercialComplianceScore },
+                    { label: UI_STRINGS.appAppProcurementPposPage.responsiveness15, score: viewRatingPpo.vendorRating?.responsivenessScore },
+                    { label: UI_STRINGS.appAppProcurementPposPage.documentation10, score: viewRatingPpo.vendorRating?.documentationClosureScore },
+                  ].map((criterion) => (
+                    <div
+                      key={criterion.label}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        padding: '8px 12px',
+                        borderRadius: 8,
+                        background: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        fontSize: 13,
+                      }}
+                    >
+                      <span style={{ color: '#334155', fontWeight: 500 }}>{criterion.label}</span>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          padding: '3px 9px',
+                          borderRadius: 6,
+                          background: '#ffffff',
+                          border: '1px solid #cbd5e1',
+                          fontFamily: 'monospace',
+                          fontWeight: 700,
+                          color: '#0f172a',
+                          fontSize: 12,
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Star size={12} style={{ color: '#f59e0b', fill: '#f59e0b' }} />
+                        <span>{criterion.score}{UI_STRINGS.common.copy1oc1xgf}</span>
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
 
               {/* Comments & Improvement */}
               {viewRatingPpo.vendorRating?.overallImprovement && (
-                <div className="p-3 bg-blue-50/50 border border-blue-200 rounded-lg text-xs space-y-1">
-                  <div className="font-bold text-blue-950">{UI_STRINGS.appAppProcurementPposPage.overallAreasForImprovementRecommendations}</div>
-                  <div className="text-slate-700">{viewRatingPpo.vendorRating.overallImprovement}</div>
+                <div
+                  style={{
+                    padding: '12px 16px',
+                    background: '#eff6ff',
+                    border: '1px solid #bfdbfe',
+                    borderRadius: 10,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    flexShrink: 0,
+                  }}
+                >
+                  <div style={{ fontSize: 12, fontWeight: 700, color: '#1e3a8a', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                    {UI_STRINGS.appAppProcurementPposPage.overallAreasForImprovementRecommendations}
+                  </div>
+                  <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.55 }}>
+                    {viewRatingPpo.vendorRating.overallImprovement}
+                  </div>
                 </div>
               )}
 
               {/* Approver comments if approved or returned */}
               {viewRatingPpo.vendorRating?.approverComments && (
-                <div className="p-3 bg-slate-100 border border-slate-200 rounded-lg text-xs space-y-1">
-                  <div className="font-bold text-slate-900">{UI_STRINGS.appAppProcurementPposPage.projectApproverComments}</div>
-                  <div className="text-slate-700">{viewRatingPpo.vendorRating.approverComments}</div>
+                <div
+                  style={{
+                    padding: '12px 16px',
+                    background: '#f8fafc',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: 10,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    flexShrink: 0,
+                  }}
+                >
+                  <div style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                    {UI_STRINGS.appAppProcurementPposPage.projectApproverComments}
+                  </div>
+                  <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.55 }}>
+                    {viewRatingPpo.vendorRating.approverComments}
+                  </div>
                   {viewRatingPpo.vendorRating.approvedByName && (
-                    <div className="text-[11px] text-slate-500 pt-1">{interpolateUiString(UI_STRINGS.appAppApprovalsVendorRatingsPage.approvedByNameOnDate, {
-                      name: viewRatingPpo.vendorRating.approvedByName,
-                      date: new Date(viewRatingPpo.vendorRating.approvedAt).toLocaleDateString(),
-                    })}
+                    <div style={{ fontSize: 12, color: '#64748b', paddingTop: 6, borderTop: '1px solid #e2e8f0', marginTop: 4 }}>
+                      {interpolateUiString(UI_STRINGS.appAppApprovalsVendorRatingsPage.approvedByNameOnDate, {
+                        name: viewRatingPpo.vendorRating.approvedByName,
+                        date: new Date(viewRatingPpo.vendorRating.approvedAt).toLocaleDateString(),
+                      })}
                     </div>
                   )}
                 </div>
@@ -1265,11 +1543,270 @@ export default function PposDeskPage() {
             </div>
 
             {/* Footer */}
-            <div className="px-6 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-end shrink-0">
+            <div style={{ padding: '12px 24px', borderTop: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexShrink: 0 }}>
               <button
                 type="button"
                 onClick={() => setViewRatingPpo(null)}
-                className="btn btn-secondary text-xs"
+                className="btn btn-secondary"
+              >{UI_STRINGS.common.close}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL 3: ORDER DETAIL MODAL (PROJECT USER & DIRECT PPOS) ── */}
+      {selectedOrderPpo && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto"
+          style={PPO_MODAL_OVERLAY_STYLE}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 960,
+              maxHeight: 'calc(100vh - 56px)',
+              background: '#ffffff',
+              borderRadius: 14,
+              border: '1px solid #cbd5e1',
+              boxShadow: '0 25px 50px -12px rgba(15, 23, 42, 0.25)',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              margin: 'auto',
+            }}
+          >
+            {/* Header */}
+            <div style={{ padding: '16px 24px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexShrink: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 10,
+                    background: '#eff6ff',
+                    border: '1px solid #bfdbfe',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Receipt size={20} color="#1d4ed8" />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', margin: 0, lineHeight: 1.3 }}>
+                      {UI_STRINGS.appAppProcurementPposPage.purchaseOrderDetails}
+                    </h3>
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        padding: '2px 8px',
+                        borderRadius: 4,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        backgroundColor: getPpoStatusBadgeStyle(selectedOrderPpo.status).bg,
+                        color: getPpoStatusBadgeStyle(selectedOrderPpo.status).color,
+                        border: `1px solid ${getPpoStatusBadgeStyle(selectedOrderPpo.status).border}`,
+                      }}
+                    >
+                      {selectedOrderPpo.status}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12, color: '#64748b', marginTop: 3, lineHeight: 1.4 }}>
+                    <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#1d4ed8' }}>{selectedOrderPpo.ppoNumber}</span>
+                    {selectedOrderPpo.title && <span style={{ color: '#475569' }}>{selectedOrderPpo.title}</span>}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedOrderPpo(null)}
+                className="btn btn-ghost btn-sm"
+                style={{ height: 32, minHeight: 32, width: 32, padding: 0, flexShrink: 0 }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div style={{ padding: '18px 24px', overflowY: 'auto', flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {orderDetailError && (
+                <div
+                  style={{
+                    padding: '12px 16px',
+                    background: '#fff1f2',
+                    border: '1px solid #fecdd3',
+                    borderRadius: 10,
+                    fontSize: 12,
+                    color: '#9f1239',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    flexShrink: 0,
+                  }}
+                >
+                  <AlertCircle size={16} style={{ color: '#e11d48', flexShrink: 0 }} />
+                  <span>{orderDetailError}</span>
+                </div>
+              )}
+
+              {/* Order Summary Metadata */}
+              <div
+                style={{
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 10,
+                  background: '#ffffff',
+                  padding: '14px 18px',
+                  flexShrink: 0,
+                }}
+              >
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+                  {[
+                    {
+                      key: 'order-project',
+                      flex: '1.4 1 230px',
+                      label: UI_STRINGS.common.project,
+                      value: selectedOrderPpo.project?.name || UI_STRINGS.common.copy4s9bsz,
+                      mono: false,
+                    },
+                    {
+                      key: 'order-vendor',
+                      flex: '1.4 1 230px',
+                      label: UI_STRINGS.common.vendor,
+                      value: selectedOrderPpo.vendor?.name || UI_STRINGS.common.copy4s9bsz,
+                      mono: false,
+                    },
+                    {
+                      key: 'order-cost-centre',
+                      flex: '1 1 180px',
+                      label: UI_STRINGS.common.costCentre2,
+                      value: selectedOrderPpo.costCentre?.name || selectedOrderPpo.costCentre?.code || UI_STRINGS.common.copy4s9bsz,
+                      mono: false,
+                    },
+                    {
+                      key: 'order-value',
+                      flex: '0.8 1 140px',
+                      label: UI_STRINGS.common.orderValue,
+                      prefix: UI_STRINGS.common.copy1g8b5tg,
+                      value: (selectedOrderPpo.totalValue || selectedOrderPpo.totalAmount || 0).toLocaleString(I18N_CONFIG.defaultLocale),
+                      mono: true,
+                    },
+                    {
+                      key: 'order-delivery-terms',
+                      flex: '1.2 1 220px',
+                      label: UI_STRINGS.appAppProcurementPposPage.deliveryTerms,
+                      value: selectedOrderPpo.deliveryTerms || UI_STRINGS.common.copy4s9bsz,
+                      mono: false,
+                    },
+                    {
+                      key: 'order-payment-terms',
+                      flex: '1.2 1 220px',
+                      label: UI_STRINGS.common.paymentTerms,
+                      value: selectedOrderPpo.paymentTerms || UI_STRINGS.common.copy4s9bsz,
+                      mono: false,
+                    },
+                  ].map((field) => (
+                    <div key={field.key} style={{ flex: field.flex, minWidth: 0 }}>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', lineHeight: 1.3 }}>{field.label}</div>
+                      <div
+                        style={{
+                          fontSize: 13,
+                          fontWeight: 700,
+                          color: 'prefix' in field ? '#059669' : '#0f172a',
+                          fontFamily: field.mono ? 'monospace' : undefined,
+                          lineHeight: 1.4,
+                          marginTop: 2,
+                          whiteSpace: 'normal',
+                          overflowWrap: 'anywhere',
+                        }}
+                      >
+                        {'prefix' in field ? field.prefix : null}{field.value}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Order Line Items */}
+              <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, background: '#ffffff', overflow: 'hidden', flexShrink: 0 }}>
+                <div
+                  style={{
+                    padding: '11px 18px',
+                    borderBottom: '1px solid #e2e8f0',
+                    background: '#f8fafc',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: '#1e3a8a',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.04em',
+                  }}
+                >
+                  {interpolateUiString(UI_STRINGS.appAppProcurementPposPage.orderLineItemsCount, {
+                    count: (selectedOrderPpo.lines || []).length,
+                  })}
+                </div>
+
+                {loadingOrderDetail && !selectedOrderPpo.lines ? (
+                  <div style={{ padding: 24, textAlign: 'center', fontSize: 13, color: '#64748b' }}>
+                    {UI_STRINGS.appAppProcurementPposPage.loadingOrderDetails}
+                  </div>
+                ) : (selectedOrderPpo.lines || []).length === 0 ? (
+                  <div style={{ padding: 24, textAlign: 'center', fontSize: 13, color: '#64748b' }}>
+                    {UI_STRINGS.appAppProcurementPposPage.noOrderLineItemsRecorded}
+                  </div>
+                ) : (
+                  <div style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: 280 }}>
+                    <table style={{ width: '100%', minWidth: 680, borderCollapse: 'collapse', textAlign: 'left' }}>
+                      <thead style={{ position: 'sticky', top: 0, zIndex: 1, background: '#f8fafc' }}>
+                        <tr style={{ borderBottom: '1px solid #e2e8f0', fontSize: 11, fontWeight: 700, color: '#1e3a8a', textTransform: 'uppercase' }}>
+                          <th style={{ padding: '10px 12px', width: 72 }}>{UI_STRINGS.common.sNo2}</th>
+                          <th style={{ padding: '10px 14px', minWidth: 240 }}>{UI_STRINGS.common.itemDescription}</th>
+                          <th style={{ padding: '10px 10px', textAlign: 'center', width: 72 }}>{UI_STRINGS.common.uOM}</th>
+                          <th style={{ padding: '10px 12px', textAlign: 'right', width: 84 }}>{UI_STRINGS.common.quantity}</th>
+                          <th style={{ padding: '10px 12px', textAlign: 'right', width: 116 }}>{UI_STRINGS.common.unitRate}</th>
+                          <th style={{ padding: '10px 12px', textAlign: 'right', width: 100 }}>{UI_STRINGS.appAppProcurementPposPage.taxAmount}</th>
+                          <th style={{ padding: '10px 14px', textAlign: 'right', width: 124 }}>{UI_STRINGS.common.lineTotal}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(selectedOrderPpo.lines || []).map((line: PpoOrderLineDetail, index: number, lines: PpoOrderLineDetail[]) => (
+                          <tr key={line.id || `${line.lineNumber}-${index}`} style={{ borderBottom: index < lines.length - 1 ? '1px solid #f1f5f9' : 'none', fontSize: 12 }}>
+                            <td style={{ padding: '10px 12px', fontFamily: 'monospace', fontWeight: 600, color: '#475569' }}>
+                              {line.lineNumber || index + 1}
+                            </td>
+                            <td style={{ padding: '10px 14px', color: '#0f172a' }}>
+                              <div style={{ fontWeight: 600 }}>{line.itemDescription}</div>
+                              {line.specification && (
+                                <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{line.specification}</div>
+                              )}
+                            </td>
+                            <td style={{ padding: '10px 10px', textAlign: 'center', color: '#475569' }}>{line.uom}</td>
+                            <td style={{ padding: '10px 12px', textAlign: 'right', fontFamily: 'monospace' }}>{line.orderedQuantity}</td>
+                            <td style={{ padding: '10px 12px', textAlign: 'right', fontFamily: 'monospace' }}>
+                              {Number(line.orderedUnitRate || 0).toLocaleString(I18N_CONFIG.defaultLocale)}
+                            </td>
+                            <td style={{ padding: '10px 12px', textAlign: 'right', fontFamily: 'monospace', color: '#475569' }}>
+                              {Number(line.taxAmount || 0).toLocaleString(I18N_CONFIG.defaultLocale)}
+                            </td>
+                            <td style={{ padding: '10px 14px', textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: '#0f172a' }}>
+                              {Number(line.totalOrderValue || line.orderedAmount || 0).toLocaleString(I18N_CONFIG.defaultLocale)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div style={{ padding: '12px 24px', borderTop: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexShrink: 0 }}>
+              <button
+                type="button"
+                onClick={() => setSelectedOrderPpo(null)}
+                className="btn btn-secondary"
               >{UI_STRINGS.common.close}</button>
             </div>
           </div>

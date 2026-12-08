@@ -251,10 +251,20 @@ describe('procurement register pages', () => {
     expect(screen.getByText('Pune')).toBeInTheDocument();
     expect(screen.getByText('12')).toBeInTheDocument();
 
-    // Open create project modal
+    // Open create project modal (loads tenant Cost Centres dropdown)
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        costCentres: [{ id: 'tcc-1', code: 'CC-RET-01', name: 'Retail Fitout' }],
+        pagination: { page: 1, pageSize: 100, total: 1, hasMore: false },
+      }),
+    });
     fireEvent.click(newProjectBtn);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText(uiStringPattern(UI_STRINGS.appAppProjectsNewPage.createNewProject))).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'CC-RET-01 — Retail Fitout' })).toBeInTheDocument();
+    fireEvent.change(screen.getByDisplayValue(uiStringPattern(UI_STRINGS.appAppProjectsNewPage.selectCostCentre)), { target: { value: 'tcc-1' } });
+    expect(screen.getByDisplayValue('CC-RET-01 — Retail Fitout')).toBeInTheDocument();
 
     // Validation checks
     fireEvent.submit(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppProjectsNewPage.createProject) }).closest('form')!);

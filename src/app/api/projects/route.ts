@@ -2,14 +2,22 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth, isApiContext, apiError, apiSuccess, getListPageWindow } from '@/lib/api-utils';
+import { getUserProjectAccessFilter } from '@/lib/project-auth';
 import { UI_STRINGS } from "@/lib/ui-strings.constants";
 import { interpolateUiString } from "@/lib/i18n";
-import { PROJECT_CODE_MAX_SEQUENCE, PROJECT_CODE_PATTERN, PROJECT_CODE_PREFIX, PROJECT_SEARCH_MAX_LENGTH } from './route.constants';
+import {
+  PROJECT_CODE_MAX_SEQUENCE,
+  PROJECT_CODE_PATTERN,
+  PROJECT_CODE_PREFIX,
+  PROJECT_CODE_SCAN_PAGE_SIZE,
+  PROJECT_SEARCH_MAX_LENGTH,
+} from './route.constants';
 import { writeStructuredLog } from '@/lib/observability/server-logger';
 import { writeD1BatchAtomically } from '@/lib/d1-batch';
 import {
   AUDIT_LOG_INSERT_AFTER_CHANGE_SQL,
   PROJECT_INSERT_IF_CODE_AVAILABLE_SQL,
+  PROJECT_MATERIALIZE_COST_CENTRE_SQL,
   PROJECT_NORMALIZED_NAME_EXISTS_SQL,
 } from '@/lib/d1-batch.constants';
 
@@ -23,9 +31,41 @@ async function nextProjectCode(tenantId: string): Promise<string> {
   });
   if (!latest) return `${PROJECT_CODE_PREFIX}000001`;
   const match = latest.projectCode.match(PROJECT_CODE_PATTERN);
-  if (!match) throw new Error();
-  const nextNumber = Number(match[1]) + 1;
-  if (nextNumber > PROJECT_CODE_MAX_SEQUENCE) throw new Error();
+  let maxNumber: number;
+  if (match) {
+    maxNumber = Number(match[1]);
+  } else {
+    if (!latest.projectCode.startsWith(PROJECT_CODE_PREFIX)) {
+      throw new Error(interpolateUiString(UI_STRINGS.appApiProjectsRoute.invalidProjectCodeFormat, {
+        projectCode: latest.projectCode,
+      }));
+    }
+    // Legacy rows such as CPX-P-000NaN sort above numeric suffixes in SQLite text order;
+    // scan tenant codes safely so valid sequences continue without mutating legacy rows.
+    maxNumber = 0;
+    let skip = 0;
+    for (;;) {
+      const candidates = await prisma.project.findMany({
+        where: { tenantId, projectCode: { startsWith: PROJECT_CODE_PREFIX } },
+        orderBy: [{ projectCode: 'desc' }, { id: 'desc' }],
+        skip,
+        take: PROJECT_CODE_SCAN_PAGE_SIZE,
+        select: { projectCode: true },
+      });
+      for (const candidate of candidates) {
+        const candidateMatch = candidate.projectCode.match(PROJECT_CODE_PATTERN);
+        if (candidateMatch) {
+          maxNumber = Math.max(maxNumber, Number(candidateMatch[1]));
+        }
+      }
+      if (candidates.length < PROJECT_CODE_SCAN_PAGE_SIZE) break;
+      skip += PROJECT_CODE_SCAN_PAGE_SIZE;
+    }
+  }
+  const nextNumber = maxNumber + 1;
+  if (nextNumber > PROJECT_CODE_MAX_SEQUENCE) {
+    throw new Error(UI_STRINGS.appApiProjectsRoute.projectCodeSequenceLimitExceeded);
+  }
   return `${PROJECT_CODE_PREFIX}${String(nextNumber).padStart(6, '0')}`;
 }
 
@@ -40,18 +80,24 @@ export async function GET(req: NextRequest) {
   const status = searchParams.get('status') || '';
   const sector = searchParams.get('sector') || '';
 
-  const where: any = { tenantId: ctx.tenantId };
-  if (search) {
-    where.OR = [
-      { name: { contains: search } },
-      { projectCode: { contains: search } },
-      { city: { contains: search } },
-    ];
-  }
-  if (status) where.status = status;
-  if (sector) where.sector = sector;
-
   try {
+    const projectAccessFilter = await getUserProjectAccessFilter(ctx.userId, ctx.role, ctx.tenantId);
+    const where: any = { tenantId: ctx.tenantId };
+    const searchOr = search
+      ? [
+          { name: { contains: search } },
+          { projectCode: { contains: search } },
+          { city: { contains: search } },
+        ]
+      : null;
+    if (projectAccessFilter) {
+      where.AND = searchOr ? [projectAccessFilter, { OR: searchOr }] : [projectAccessFilter];
+    } else if (searchOr) {
+      where.OR = searchOr;
+    }
+    if (status) where.status = status;
+    if (sector) where.sector = sector;
+
     const [total, projects] = await Promise.all([
       prisma.project.count({ where }),
       prisma.project.findMany({
@@ -105,8 +151,21 @@ export async function POST(req: NextRequest) {
     if (!name) return apiError(UI_STRINGS.common.projectNameIsRequired);
     if (!sector) return apiError(UI_STRINGS.common.sectorIsRequired);
     if (!projectType) return apiError(UI_STRINGS.common.projectTypeIsRequired);
+    if (body.costCentreId !== undefined && body.costCentreId !== null && typeof body.costCentreId !== 'string') {
+      return apiError(UI_STRINGS.common.invalidRequestBody, 400);
+    }
 
     const optionalText = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : null;
+    const requestedCostCentreId = optionalText(body.costCentreId);
+    const selectedCostCentre = requestedCostCentreId
+      ? await prisma.tenantCostCentre.findFirst({
+        where: { id: requestedCostCentreId, tenantId: ctx.tenantId },
+        select: { id: true, code: true, name: true },
+      })
+      : null;
+    if (requestedCostCentreId && !selectedCostCentre) {
+      return apiError(UI_STRINGS.appApiProjectsRoute.selectedCostCentreNotFoundOrInaccessible, 404, { route: '/api/projects', method: 'POST' });
+    }
     const optionalNumber = (value: unknown) => {
       if (value === undefined || value === null || value === '') return null;
       const parsedValue = typeof value === 'number' ? value : Number.parseFloat(String(value));
@@ -152,7 +211,9 @@ export async function POST(req: NextRequest) {
         state: optionalText(body.state),
         country: optionalText(body.country) || 'India',
         areaSqFt,
-        costCentre: optionalText(body.costCentre),
+        costCentre: selectedCostCentre?.code || optionalText(body.costCentre),
+        costCentreId: selectedCostCentre?.id || null,
+        costCentreMaster: selectedCostCentre ? { id: selectedCostCentre.id, code: selectedCostCentre.code, name: selectedCostCentre.name } : null,
         projectOwner: optionalText(body.projectOwner),
         budget,
         currency: optionalText(body.currency) || 'INR',
@@ -171,30 +232,40 @@ export async function POST(req: NextRequest) {
       const description = interpolateUiString(UI_STRINGS.appApiProjectsRoute.projectProjectCodeCreatedTrim, {
         projectCode, trim: name,
       });
-      const results = await writeD1BatchAtomically([
+      const statements = [
         {
           sql: PROJECT_INSERT_IF_CODE_AVAILABLE_SQL,
           values: [
             project.id, project.tenantId, project.projectCode, project.name, project.description, project.sector,
             project.projectType, project.location, project.address, project.city, project.state, project.country,
-            project.areaSqFt, project.costCentre, project.projectOwner, project.budget, project.currency, project.businessUnit,
-            project.numberOfFloors, project.numberOfUnits, project.startDate?.toISOString() || null,
-            project.targetCompletion?.toISOString() || null, createdAt.toISOString(), createdAt.toISOString(), project.createdBy,
+            project.areaSqFt, project.costCentre, project.costCentreId, project.projectOwner, project.budget,
+            project.currency, project.businessUnit, project.numberOfFloors, project.numberOfUnits,
+            project.startDate?.toISOString() || null, project.targetCompletion?.toISOString() || null,
+            createdAt.toISOString(), createdAt.toISOString(), project.createdBy,
           ],
         },
         {
           sql: AUDIT_LOG_INSERT_AFTER_CHANGE_SQL,
           values: [auditId, ctx.tenantId, ctx.userId, project.id, 'PROJECT', project.id, 'CREATE', description, null,
-            JSON.stringify({ projectCode, name, sector, projectType }), null, null, createdAt.toISOString()],
+            JSON.stringify({ projectCode, name, sector, projectType, costCentreId: project.costCentreId }), null, null, createdAt.toISOString()],
         },
+        ...(selectedCostCentre ? [{
+          sql: PROJECT_MATERIALIZE_COST_CENTRE_SQL,
+          values: [
+            crypto.randomUUID(), createdAt.toISOString(), createdAt.toISOString(), ctx.userId,
+            selectedCostCentre.id, project.id, ctx.tenantId,
+          ],
+        }] : []),
         {
           sql: PROJECT_NORMALIZED_NAME_EXISTS_SQL,
           values: [ctx.tenantId, project.name],
         },
-      ]);
+      ];
+      const results = await writeD1BatchAtomically(statements);
       const inserted = results[0]?.results?.[0] as { id?: string; projectCode?: string } | undefined;
       if (inserted?.id === projectId && inserted.projectCode === projectCode) return apiSuccess(project, 201);
-      const duplicateName = results[2]?.results?.[0] as { id?: string } | undefined;
+      const duplicateCheckResult = results[statements.length - 1];
+      const duplicateName = duplicateCheckResult?.results?.[0] as { id?: string } | undefined;
       if (duplicateName?.id) {
         try {
           await writeStructuredLog('warn', 'project.duplicate_name_conflict', {

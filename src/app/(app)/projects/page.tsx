@@ -12,6 +12,7 @@ import { PROJECTS_PAGE_SIZE, SECTORS, PROJECT_TYPES, CURRENCIES, INITIAL_PROJECT
 import { UI_STRINGS } from "@/lib/ui-strings.constants";
 import { interpolateUiString } from "@/lib/i18n";
 import type { ProjectFormState } from '@app-types/app/(app)/projects/page.types';
+import type { CostCentreLookupApiResponse, CostCentreLookupOption, CostCentreLookupPayload } from '@app-types/app/api/cost-centres.types';
 
 
 
@@ -25,6 +26,8 @@ export default function ProjectsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [form, setForm] = useState<ProjectFormState>(INITIAL_PROJECT_FORM);
+  const [tenantCostCentres, setTenantCostCentres] = useState<CostCentreLookupOption[]>([]);
+  const [loadingCostCentres, setLoadingCostCentres] = useState(false);
   const pageSize = PROJECTS_PAGE_SIZE;
 
   useEffect(() => {
@@ -48,6 +51,27 @@ export default function ProjectsPage() {
   }, [page, pageSize]);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    let active = true;
+    fetch('/api/cost-centres?scope=tenant&page=1&pageSize=100')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((raw) => {
+        if (!active || !raw) return;
+        const body = raw as CostCentreLookupApiResponse;
+        const payload: CostCentreLookupPayload = body.data ?? body;
+        const rows = Array.isArray(payload) ? payload : payload.costCentres ?? [];
+        setTenantCostCentres(rows);
+      })
+      .catch((error: unknown) => reportHandledClientFailure(error, {
+        operation: 'load_project_tenant_cost_centres', route: '/api/cost-centres',
+      }))
+      .finally(() => {
+        if (active) setLoadingCostCentres(false);
+      });
+    return () => { active = false; };
+  }, [modalOpen]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -131,6 +155,7 @@ export default function ProjectsPage() {
               onClick={() => {
                 setForm(INITIAL_PROJECT_FORM);
                 setFormError('');
+                setLoadingCostCentres(true);
                 setModalOpen(true);
               }}
               className="btn btn-primary h-[40px] px-4 font-semibold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
@@ -518,16 +543,41 @@ export default function ProjectsPage() {
                     </div>
 
                     <div className="form-field" style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <label className="form-label text-xs font-semibold text-slate-700">{UI_STRINGS.appAppProjectsNewPage.costCentreCode}</label>
-                      <input
-                        type="text"
-                        name="costCentre"
-                        className="input h-[40px] text-sm w-full font-mono bg-white border border-slate-300 rounded-lg px-3.5 shadow-2xs focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all"
-                        style={{ height: '40px', width: '100%', borderRadius: '8px', border: '1px solid #cbd5e1', padding: '0 14px', backgroundColor: '#ffffff', fontSize: '13px', boxSizing: 'border-box' }}
-                        value={form.costCentre}
-                        onChange={handleInputChange}
-                        placeholder={UI_STRINGS.appAppProjectsNewPage.rETBLR001}
-                      />
+                      <label className="form-label text-xs font-semibold text-slate-700">{UI_STRINGS.common.costCentre2}</label>
+                      <select
+                        name="costCentreId"
+                        className="input h-[40px] text-sm w-full font-mono bg-white border border-slate-300 rounded-lg px-3.5 shadow-2xs cursor-pointer focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all"
+                        style={{ height: '40px', width: '100%', borderRadius: '8px', border: '1px solid #cbd5e1', padding: '0 14px', backgroundColor: '#ffffff', fontSize: '13px', boxSizing: 'border-box', cursor: 'pointer' }}
+                        value={form.costCentreId}
+                        onChange={(e) => {
+                          const selectedId = e.target.value;
+                          const chosen = tenantCostCentres.find((cc) => cc.id === selectedId);
+                          setForm((prev) => ({
+                            ...prev,
+                            costCentreId: selectedId,
+                            costCentre: chosen ? chosen.code : '',
+                          }));
+                        }}
+                      >
+                        <option value="">
+                          {loadingCostCentres
+                            ? UI_STRINGS.appAppProjectsNewPage.loadingCostCentresOption
+                            : UI_STRINGS.appAppProjectsNewPage.selectCostCentre}
+                        </option>
+                        {tenantCostCentres.map((cc) => (
+                          <option key={cc.id} value={cc.id}>
+                            {cc.code}{UI_STRINGS.common.copyq9aflv}{cc.name}
+                          </option>
+                        ))}
+                      </select>
+                      {!loadingCostCentres && tenantCostCentres.length === 0 && (
+                        <span className="text-[11px] text-slate-500">
+                          {UI_STRINGS.appAppProjectsNewPage.noTenantCostCentresAvailable}{' '}
+                          <Link href="/cost-centres" className="text-blue-600 underline font-medium">
+                            {UI_STRINGS.appAppProjectsNewPage.createCostCentreFirstLink}
+                          </Link>
+                        </span>
+                      )}
                     </div>
 
                     <div className="form-field" style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '6px' }}>

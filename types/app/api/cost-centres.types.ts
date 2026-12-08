@@ -14,7 +14,11 @@ export interface CostCentrePageSummary {
 
 export interface CostCentrePageRow {
   id: string;
-  projectId: string;
+  tenantCostCentreId?: string | null;
+  projectId: string | null;
+  linkedCostCentreId?: string | null;
+  linkedProjectsCount?: number;
+  linkedProjects?: Array<{ id: string; projectCode: string; name: string }>;
   code: string;
   costCentreCode?: string;
   name: string;
@@ -32,7 +36,7 @@ export interface CostCentrePageRow {
 
 export interface CostCentreLookupOption {
   id: string;
-  projectId: string;
+  projectId?: string | null;
   code: string;
   costCentreCode?: string;
   name: string;
@@ -41,7 +45,7 @@ export interface CostCentreLookupOption {
   location: string | null;
   floorZone: string | null;
   status: string;
-  project: { id: string; projectCode: string; name: string; areaSqFt?: number | null } | null;
+  project?: { id: string; projectCode: string; name: string; areaSqFt?: number | null } | null;
   totalBudget?: number;
   approvedBudget?: number;
   pendingBudget?: number;
