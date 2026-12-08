@@ -236,6 +236,7 @@ describe('project detail workspace', () => {
     const chooseFile = () => fireEvent.change(screen.getByLabelText(uiStringPattern(UI_STRINGS.appAppProjectsIdPage.chooseDocumentFile)), {
       target: { files: [new File(['pdf'], 'Added plan.pdf', { type: 'application/pdf' })] },
     });
+    fireEvent.change(screen.getByLabelText(uiStringPattern(UI_STRINGS.appAppProjectsIdPage.documentCategory)), { target: { value: 'SPECIFICATION' } });
     chooseFile();
     fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppProjectsIdPage.uploadDocument) }));
     expect(await screen.findByText('Added plan.pdf')).toBeInTheDocument();

@@ -7,8 +7,8 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | Overall | Coverage |
 | --- | ---: |
 | statements | 99.33% (105303/106006) |
-| branches | 93.79% (23954/25540) |
-| functions | 98.60% (2053/2082) |
+| branches | 93.79% (23956/25542) |
+| functions | 98.65% (2054/2082) |
 | lines | 99.33% (105303/106006) |
 
 | File | Statements | Branches | Functions | Lines | Gate |
@@ -65,7 +65,7 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/app/(app)/procurement/rfqs/page.tsx` | 100.00% | 97.50% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/procurement/vendors/[id]/page.tsx` | 99.23% | 90.59% | 100.00% | 99.23% | PASS |
 | `src/app/(app)/procurement/vendors/page.tsx` | 99.45% | 91.70% | 98.61% | 99.45% | PASS |
-| `src/app/(app)/projects/[id]/page.tsx` | 99.07% | 96.89% | 90.00% | 99.07% | PASS |
+| `src/app/(app)/projects/[id]/page.tsx` | 99.07% | 96.92% | 100.00% | 99.07% | PASS |
 | `src/app/(app)/projects/new/page.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/projects/new/page.tsx` | 100.00% | 92.50% | 95.45% | 100.00% | PASS |
 | `src/app/(app)/projects/page.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
@@ -77,7 +77,7 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/app/(app)/vendor-portal/ppos/page.tsx` | 99.43% | 90.78% | 100.00% | 99.43% | PASS |
 | `src/app/(app)/vendor-portal/profile/page.tsx` | 100.00% | 98.33% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/vendor-portal/rate-cards/page.tsx` | 100.00% | 94.95% | 100.00% | 100.00% | PASS |
-| `src/app/(app)/vendor-portal/rfqs/[id]/page.tsx` | 99.43% | 94.89% | 100.00% | 99.43% | PASS |
+| `src/app/(app)/vendor-portal/rfqs/[id]/page.tsx` | 99.43% | 94.91% | 100.00% | 99.43% | PASS |
 | `src/app/(app)/vendor-portal/rfqs/page.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/vendor-portal/rfqs/page.tsx` | 99.70% | 98.30% | 100.00% | 99.70% | PASS |
 | `src/app/api/actual-costs/route.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |

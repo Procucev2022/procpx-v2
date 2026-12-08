@@ -81,9 +81,10 @@ const evaluationReport = {
 describe('RFQ final-rate lock and Re-RFQ endpoints', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    Object.values(db).forEach((table) => Object.values(table).forEach((fn) => fn.mockReset()));
     auth.mockResolvedValue(context);
     isContext.mockReturnValue(true);
-    d1Batch.mockImplementation((statements: unknown[]) => Promise.resolve(statements.map(() => ({ meta: { changes: 1 } }))));
+    d1Batch.mockReset().mockImplementation((statements: unknown[]) => Promise.resolve(statements.map(() => ({ meta: { changes: 1 } }))));
     notify.mockImplementation((input: Record<string, unknown>, options?: { prepareOnly?: boolean }) => options?.prepareOnly ? ({
       tenantId: input.tenantId, targetRole: 'PROCUREMENT_USER', title: 'Rates locked', message: 'Prepare award',
       type: 'ACTION_REQUIRED', entityType: 'RFQ', entityId: input.entityId, recordNumber: input.recordNumber,
@@ -296,7 +297,8 @@ describe('RFQ final-rate lock and Re-RFQ endpoints', () => {
     db.vendor.findMany.mockResolvedValueOnce([{ id: 'vendor-1' }, { id: 'vendor-2' }]);
     d1Batch.mockResolvedValueOnce([{ meta: { changes: 1 } }, { meta: { changes: 1 } }, { meta: { changes: 2 } }, { meta: { changes: 1 } }]);
 
-    await expect(createReRfq(post({ reason: 'Clarify delivery scope', submissionDeadline: '2026-12-01T00:00:00.000Z' }), routeParams)).resolves.toEqual({
+    const futureDeadline = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    await expect(createReRfq(post({ reason: 'Clarify delivery scope', submissionDeadline: futureDeadline }), routeParams)).resolves.toEqual({
       ok: true, data: { reRfq: created, message: 'Re-RFQ RFQ-1-R1 created successfully' }, status: 201,
     });
     const statements = d1Batch.mock.calls[0][0] as Array<{ sql: string; values: unknown[] }>;
@@ -304,7 +306,7 @@ describe('RFQ final-rate lock and Re-RFQ endpoints', () => {
     expect(statements[0].sql).toContain('MAX(CAST(substr(candidate."rfqNumber"');
     expect(statements[0].sql).toContain("'-R' ||");
     expect(statements[0].values).toEqual([
-      expect.any(String), 'Re-RFQ: Lighting', new Date('2026-12-01T00:00:00.000Z'), 1, 'Clarify delivery scope',
+      expect.any(String), 'Re-RFQ: Lighting', new Date(futureDeadline), 1, 'Clarify delivery scope',
       expect.any(Date), expect.any(Date), expect.any(Date), 'user-1', 'record-1', 'tenant-1',
     ]);
     const copiedLines = JSON.parse(String(statements[1].values[2]));
@@ -350,9 +352,10 @@ describe('RFQ final-rate lock and Re-RFQ endpoints', () => {
 describe('vendor qualification endpoints', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    Object.values(db).forEach((table) => Object.values(table).forEach((fn) => fn.mockReset()));
     auth.mockResolvedValue(context);
     isContext.mockReturnValue(true);
-    d1Batch.mockImplementation((statements: unknown[]) => Promise.resolve(statements.map(() => ({ meta: { changes: 1 } }))));
+    d1Batch.mockReset().mockImplementation((statements: unknown[]) => Promise.resolve(statements.map(() => ({ meta: { changes: 1 } }))));
   });
 
   it('checks atomic vendor-evaluation row counts for owned and shared vendors', async () => {
