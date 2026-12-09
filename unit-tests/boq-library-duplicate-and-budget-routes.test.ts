@@ -184,7 +184,8 @@ describe('BOQ duplication', () => {
     }));
     const statements = d1Batch.mock.calls[0][0] as Array<{ sql: string; values: unknown[] }>;
     expect(statements).toHaveLength(5);
-    expect(statements[0].sql).toContain("'BOQ-' || project.\"projectCode\"");
+    expect(statements[0].sql).toContain('i."codePrefix" || printf('%03d'');
+    expect(statements[0].values.at(-1)).toMatch(/^[A-Z0-9]{3}-BOQ-d{6}-$/);
     expect(statements[0].values).toEqual(expect.arrayContaining(['tenant-1', 'project-1', 'cc-1', 'SOURCE (Copy)', 'user@example.test']));
     expect(statements[1].values).toEqual(expect.arrayContaining(['R0', 'NOT_ADDED_TO_BUDGET', 'PR_DRAFT', 'MANUAL']));
     expect(statements[2].values).toEqual(expect.arrayContaining(['Original', 'Standard', 'Spec', 'ITEM-1', 'AI spec', 300, 'Keep']));

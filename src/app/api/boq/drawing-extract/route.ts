@@ -25,6 +25,7 @@ import {
   PROJECT_DOCUMENT_DELETE_IF_PRESENT_SQL,
   PROJECT_DOCUMENT_INSERT_SQL,
 } from '../../projects/[id]/documents/route.constants';
+import { boqCodePrefix } from '@/lib/boq-code';
 
 class InvalidDrawingRequestError extends Error {}
 
@@ -197,7 +198,7 @@ export async function POST(req: NextRequest) {
       const statements: D1BatchInputStatement[] = [
         {
           sql: BOQ_INSERT_NEXT_CODE_SQL,
-          values: [newBoqId, ctx.tenantId, projectId, costCentreId, title, description, null, null, 'DRAFT', purpose, ctx.userId, now, now],
+          values: [newBoqId, ctx.tenantId, projectId, costCentreId, title, description, null, null, 'DRAFT', purpose, ctx.userId, now, now, boqCodePrefix(ctx.tenantName, now)],
         },
         {
           sql: BOQ_TEMPLATE_REVISION_INSERT_NEXT_SQL,

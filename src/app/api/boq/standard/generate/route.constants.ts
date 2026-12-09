@@ -9,17 +9,18 @@ export const BOQ_STANDARD_GENERATE_COST_METHOD = 'WEIGHTED_MEDIAN';
 export const BOQ_STANDARD_GENERATE_INSERT_BOQ_SQL = `
   WITH input (
     "id", "tenantId", "projectId", "costCentreId", "title", "description", "category", "scope",
-    "status", "purpose", "createdBy", "createdAt", "updatedAt"
-  ) AS (VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?))
+    "status", "purpose", "createdBy", "createdAt", "updatedAt", "codePrefix"
+  ) AS (VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?))
   INSERT INTO "boqs" (
     "id", "tenantId", "projectId", "costCentreId", "boqCode", "title", "description", "category", "scope",
     "status", "purpose", "createdBy", "createdAt", "updatedAt"
   )
   SELECT input."id", input."tenantId", input."projectId", input."costCentreId",
-    'BOQ-' || printf('%06d', COALESCE((
-      SELECT MAX(CAST(substr(existing."boqCode", 5) AS INTEGER))
+    input."codePrefix" || printf('%03d', COALESCE((
+      SELECT MAX(CAST(substr(existing."boqCode", length(input."codePrefix") + 1) AS INTEGER))
       FROM "boqs" existing
-      WHERE existing."tenantId" = input."tenantId" AND existing."boqCode" GLOB 'BOQ-[0-9]*'
+      WHERE existing."tenantId" = input."tenantId"
+        AND existing."boqCode" >= input."codePrefix" AND existing."boqCode" < input."codePrefix" || ':'
     ), 0) + 1),
     input."title", input."description", input."category", input."scope", input."status", input."purpose",
     input."createdBy", input."createdAt", input."updatedAt"

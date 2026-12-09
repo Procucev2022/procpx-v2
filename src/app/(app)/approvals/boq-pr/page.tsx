@@ -19,9 +19,17 @@ import ApprovalChatDrawer from '@/components/ApprovalChatDrawer';
 import { useToast } from '@/components/ui/Toast';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { SummaryCardGrid, SummaryCard } from '@/components/ui/SummaryCard';
+import RowActionsMenu from "@/components/ui/RowActionsMenu";
 import BoqDescriptionCell from '@/components/ui/BoqDescriptionCell';
 import { UI_STRINGS } from "@/lib/ui-strings.constants";
 import { interpolateUiString } from "@/lib/i18n";
+import {
+  BOQ_TABLE_CELL_STYLE,
+  BOQ_TABLE_COLUMN_MIN_WIDTHS,
+  BOQ_TABLE_HEADER_CELL_STYLE,
+  BOQ_TABLE_MIN_WIDTH,
+  BOQ_TABLE_STICKY_ACTIONS_STYLE,
+} from "./page.constants";
 import type { PrLinePaginationMetadata } from '@app-types/lib/pr-line-pagination.types';
 
 
@@ -284,21 +292,24 @@ export default function BoqPrApprovalPage() {
         </div>
       )}
 
-      {/* BOQ Table */}
-      <div className="card" style={{ background: '#ffffff', borderRadius: 8, border: '1px solid #e2e8f0', overflow: 'hidden' }}>
-        <table className="table" style={{ width: '100%', fontSize: 13 }}>
+      {/* BOQ Table — scrolls both ways; header row and Actions column stay pinned */}
+      <div
+        className="card"
+        style={{ background: '#ffffff', borderRadius: 8, border: '1px solid #e2e8f0', overflow: 'auto', maxHeight: 'calc(100vh - 340px)', minHeight: 240 }}
+      >
+        <table className="table" style={{ width: '100%', minWidth: BOQ_TABLE_MIN_WIDTH, fontSize: 13, borderCollapse: 'separate', borderSpacing: 0 }}>
           <thead>
-            <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left', color: '#475569', height: 42 }}>
-              <th style={{ padding: '0 16px', fontWeight: 600 }}>{UI_STRINGS.common.bOQCodeID}</th>
-              <th style={{ padding: '0 16px', fontWeight: 600 }}>{UI_STRINGS.appAppApprovalsBoqPrPage.bOQNameDescription}</th>
-              <th style={{ padding: '0 16px', fontWeight: 600 }}>{UI_STRINGS.common.project}</th>
-              <th style={{ padding: '0 16px', fontWeight: 600 }}>{UI_STRINGS.common.costCentre2}</th>
-              <th style={{ padding: '0 16px', fontWeight: 600 }}>{UI_STRINGS.common.category2}</th>
-              <th style={{ padding: '0 16px', fontWeight: 600, textAlign: 'right' }}>{UI_STRINGS.common.amount}</th>
-              <th style={{ padding: '0 16px', fontWeight: 600 }}>{UI_STRINGS.common.requester}</th>
-              <th style={{ padding: '0 16px', fontWeight: 600 }}>{UI_STRINGS.common.bOQDate}</th>
-              <th style={{ padding: '0 16px', fontWeight: 600 }}>{UI_STRINGS.common.status}</th>
-              <th style={{ padding: '0 16px', fontWeight: 600, textAlign: 'right' }}>{UI_STRINGS.common.actions}</th>
+            <tr style={{ textAlign: 'left', height: 44 }}>
+              <th style={{ ...BOQ_TABLE_HEADER_CELL_STYLE, minWidth: BOQ_TABLE_COLUMN_MIN_WIDTHS.date }}>{UI_STRINGS.common.bOQDate}</th>
+              <th style={{ ...BOQ_TABLE_HEADER_CELL_STYLE, minWidth: BOQ_TABLE_COLUMN_MIN_WIDTHS.code }}>{UI_STRINGS.common.bOQCodeID}</th>
+              <th style={{ ...BOQ_TABLE_HEADER_CELL_STYLE, minWidth: BOQ_TABLE_COLUMN_MIN_WIDTHS.description }}>{UI_STRINGS.appAppApprovalsBoqPrPage.bOQNameDescription}</th>
+              <th style={{ ...BOQ_TABLE_HEADER_CELL_STYLE, minWidth: BOQ_TABLE_COLUMN_MIN_WIDTHS.project }}>{UI_STRINGS.common.project}</th>
+              <th style={{ ...BOQ_TABLE_HEADER_CELL_STYLE, minWidth: BOQ_TABLE_COLUMN_MIN_WIDTHS.costCentre }}>{UI_STRINGS.common.costCentre2}</th>
+              <th style={{ ...BOQ_TABLE_HEADER_CELL_STYLE, minWidth: BOQ_TABLE_COLUMN_MIN_WIDTHS.category }}>{UI_STRINGS.common.category2}</th>
+              <th style={{ ...BOQ_TABLE_HEADER_CELL_STYLE, minWidth: BOQ_TABLE_COLUMN_MIN_WIDTHS.amount, textAlign: 'right' }}>{UI_STRINGS.common.amount}</th>
+              <th style={{ ...BOQ_TABLE_HEADER_CELL_STYLE, minWidth: BOQ_TABLE_COLUMN_MIN_WIDTHS.requester }}>{UI_STRINGS.common.requester}</th>
+              <th style={{ ...BOQ_TABLE_HEADER_CELL_STYLE, minWidth: BOQ_TABLE_COLUMN_MIN_WIDTHS.status }}>{UI_STRINGS.common.status}</th>
+              <th style={{ ...BOQ_TABLE_HEADER_CELL_STYLE, ...BOQ_TABLE_STICKY_ACTIONS_STYLE, zIndex: 3, minWidth: BOQ_TABLE_COLUMN_MIN_WIDTHS.actions, textAlign: 'center' }}>{UI_STRINGS.common.actions}</th>
             </tr>
           </thead>
           <tbody>
@@ -312,108 +323,112 @@ export default function BoqPrApprovalPage() {
               </tr>
             ) : (
               queue.map(pr => (
-                <tr key={pr.id} style={{ borderBottom: '1px solid #f1f5f9', height: 56 }}>
-                  <td style={{ padding: '0 16px', fontWeight: 700, color: '#1e40af' }}>
-                    <div>{pr.prNumber}</div>
-                    <div style={{ fontSize: 11, color: '#64748b', fontWeight: 500 }}>{pr.boq?.boqCode || ''}</div>
+                <tr key={pr.id}>
+                  <td style={{ ...BOQ_TABLE_CELL_STYLE, color: '#475569', fontSize: 12, whiteSpace: 'nowrap' }}>
+                    {new Date(pr.requestedDate || pr.createdAt).toLocaleDateString(I18N_CONFIG.defaultLocale)}
                   </td>
-                  <td style={{ padding: '0 16px', fontWeight: 600, color: '#0f172a' }}>
+                  <td style={{ ...BOQ_TABLE_CELL_STYLE, fontWeight: 700, color: '#1e40af' }}>
+                    <div style={{ whiteSpace: 'nowrap' }}>{pr.prNumber}</div>
+                    <div style={{ fontSize: 11, color: '#64748b', fontWeight: 500, whiteSpace: 'nowrap' }}>{pr.boq?.boqCode || ''}</div>
+                  </td>
+                  <td style={{ ...BOQ_TABLE_CELL_STYLE, fontWeight: 600, color: '#0f172a' }}>
                     <div>{pr.title}</div>
                     <div style={{ fontSize: 11, color: '#64748b', fontWeight: 400 }}>{pr.totalLines || 0}{UI_STRINGS.common.lineItems}</div>
                   </td>
-                  <td style={{ padding: '0 16px', color: '#334155' }}>
+                  <td style={{ ...BOQ_TABLE_CELL_STYLE, color: '#334155' }}>
                     <div style={{ fontWeight: 500 }}>{pr.project?.name || UI_STRINGS.common.copy4s9bsz}</div>
-                    <div style={{ fontSize: 11, color: '#64748b' }}>{pr.project?.projectCode}</div>
+                    <div style={{ fontSize: 11, color: '#64748b', whiteSpace: 'nowrap' }}>{pr.project?.projectCode}</div>
                   </td>
-                  <td style={{ padding: '0 16px', color: '#0f172a' }}>
+                  <td style={{ ...BOQ_TABLE_CELL_STYLE, color: '#0f172a' }}>
                     <div style={{ fontWeight: 600 }}>{pr.costCentre?.code}</div>
                     <div style={{ fontSize: 11, color: '#64748b' }}>{pr.costCentre?.name}</div>
                   </td>
-                  <td style={{ padding: '0 16px' }}>
-                    <span style={{ fontSize: 12, padding: '2px 8px', borderRadius: 4, background: '#f1f5f9', color: '#334155', fontWeight: 500 }}>
+                  <td style={BOQ_TABLE_CELL_STYLE}>
+                    <span style={{ display: 'inline-block', fontSize: 12, padding: '2px 8px', borderRadius: 4, background: '#f1f5f9', color: '#334155', fontWeight: 500 }}>
                       {(pr.categories || []).join(', ') || UI_STRINGS.common.standard}
                       {pr.remainingCategoryCount > 0 && (
                         <span style={{ marginLeft: 4 }}>{interpolateUiString(UI_STRINGS.common.additionalCategoryCount, { count: pr.remainingCategoryCount })}</span>
                       )}
                     </span>
                   </td>
-                  <td style={{ padding: '0 16px', textAlign: 'right', fontWeight: 700, color: '#047857' }}>{UI_STRINGS.common.copy1g8b5tg}{(pr.totalEstimatedValue || 0).toLocaleString(I18N_CONFIG.defaultLocale)}
+                  <td style={{ ...BOQ_TABLE_CELL_STYLE, textAlign: 'right', fontWeight: 700, color: '#047857', whiteSpace: 'nowrap' }}>{UI_STRINGS.common.copy1g8b5tg}{(pr.totalEstimatedValue || 0).toLocaleString(I18N_CONFIG.defaultLocale)}
                   </td>
-                  <td style={{ padding: '0 16px', color: '#334155' }}>
+                  <td style={{ ...BOQ_TABLE_CELL_STYLE, color: '#334155' }}>
                     <div style={{ fontWeight: 600 }}>{pr.requesterName || pr.requestedBy}</div>
-                    {pr.requesterEmail && <div style={{ fontSize: 11, color: '#64748b' }}>{pr.requesterEmail}</div>}
+                    {pr.requesterEmail && <div style={{ fontSize: 11, color: '#64748b', wordBreak: 'break-all' }}>{pr.requesterEmail}</div>}
                   </td>
-                  <td style={{ padding: '0 16px', color: '#64748b', fontSize: 12 }}>
-                    {new Date(pr.requestedDate || pr.createdAt).toLocaleDateString(I18N_CONFIG.defaultLocale)}
-                  </td>
-                  <td style={{ padding: '0 16px' }}>
-                    <span className="badge badge-warning" style={{ fontSize: 11, padding: '3px 8px' }}>{UI_STRINGS.common.underReview}</span>
+                  <td style={BOQ_TABLE_CELL_STYLE}>
+                    <span className="badge badge-warning" style={{ fontSize: 11, padding: '3px 8px', whiteSpace: 'nowrap' }}>{UI_STRINGS.common.underReview}</span>
                     {pr.hasEnquiry && (
-                      <div style={{ marginTop: 2 }}>
-                        <span style={{ fontSize: 10, padding: '1px 5px', borderRadius: 3, background: '#fef3c7', color: '#92400e', fontWeight: 700 }}>{UI_STRINGS.common.clarificationPending}</span>
+                      <div style={{ marginTop: 4 }}>
+                        <span style={{ fontSize: 10, padding: '1px 5px', borderRadius: 3, background: '#fef3c7', color: '#92400e', fontWeight: 700, whiteSpace: 'nowrap' }}>{UI_STRINGS.common.clarificationPending}</span>
                       </div>
                     )}
                   </td>
-                  <td style={{ padding: '0 16px', textAlign: 'right' }}>
-                    <div style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ height: 28, padding: '0 8px', fontSize: 11 }}
-                        title={UI_STRINGS.common.reviewCompleteBOQDetailsAndLineItems}
-                        onClick={() => { void loadPrReview(pr); }}
-                      >
-                        <Eye size={12} />{UI_STRINGS.common.reviewBOQ}</button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ height: 28, padding: '0 8px', fontSize: 11, color: '#d97706', borderColor: '#fde68a', background: '#fffbeb' }}
-                        title={UI_STRINGS.common.sendQueryOrClarificationToSubmitter}
-                        onClick={() => openEnquiry(pr)}
-                      >
-                        <HelpCircle size={12} />{UI_STRINGS.common.message}</button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ height: 28, padding: '0 8px', fontSize: 11, color: '#2563eb', borderColor: '#bfdbfe', background: '#eff6ff' }}
-                        title={UI_STRINGS.common.openCommunicationAndChatHistory}
-                        onClick={() => openChat(pr)}
-                      >
-                        <MessageSquare size={12} />{UI_STRINGS.common.chat}</button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ height: 28, padding: '0 8px', fontSize: 11, color: '#b45309', borderColor: '#fed7aa', background: '#fff7ed' }}
-                        title={UI_STRINGS.common.revertBOQToProjectUserForCorrection}
-                        onClick={() => {
-                          setSelectedPr(pr);
-                          setRevertModalOpen(true);
-                        }}
-                        disabled={processing}
-                      >
-                        <RotateCcw size={12} />{UI_STRINGS.common.revert}</button>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        style={{ height: 28, padding: '0 10px', fontSize: 11, background: '#047857', borderColor: '#047857' }}
-                        onClick={() => handleApprove(pr.id)}
-                        disabled={processing}
-                        title={UI_STRINGS.common.approveBOQAndReleaseToProcurement}
-                      >
-                        <CheckCircle2 size={12} />{UI_STRINGS.common.approve}</button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ height: 28, padding: '0 8px', fontSize: 11, color: '#dc2626', borderColor: '#fecaca', background: '#fef2f2' }}
-                        onClick={() => {
-                          setSelectedPr(pr);
-                          setRejectModalOpen(true);
-                        }}
-                        disabled={processing}
-                        title={UI_STRINGS.common.rejectBOQWithMandatoryReason}
-                      >
-                        <XCircle size={12} />{UI_STRINGS.common.reject}</button>
-                    </div>
+                  <td style={{ ...BOQ_TABLE_CELL_STYLE, ...BOQ_TABLE_STICKY_ACTIONS_STYLE, background: '#ffffff', zIndex: 1, textAlign: 'center' }}>
+                    <RowActionsMenu
+                      recordLabel={pr.prNumber}
+                      items={[
+                        {
+                          key: 'review',
+                          label: UI_STRINGS.common.reviewBOQ,
+                          title: UI_STRINGS.common.reviewCompleteBOQDetailsAndLineItems,
+                          icon: <Eye size={14} />,
+                          onSelect: () => { void loadPrReview(pr); },
+                        },
+                        {
+                          key: 'approve',
+                          label: UI_STRINGS.common.approve,
+                          title: UI_STRINGS.common.approveBOQAndReleaseToProcurement,
+                          icon: <CheckCircle2 size={14} />,
+                          tone: 'positive',
+                          disabled: processing,
+                          onSelect: () => { void handleApprove(pr.id); },
+                        },
+                        {
+                          key: 'reject',
+                          label: UI_STRINGS.common.reject,
+                          title: UI_STRINGS.common.rejectBOQWithMandatoryReason,
+                          icon: <XCircle size={14} />,
+                          tone: 'danger',
+                          disabled: processing,
+                          onSelect: () => {
+                            setSelectedPr(pr);
+                            setRejectModalOpen(true);
+                          },
+                        },
+                        {
+                          key: 'message',
+                          label: UI_STRINGS.common.message,
+                          title: UI_STRINGS.common.sendQueryOrClarificationToSubmitter,
+                          icon: <HelpCircle size={14} />,
+                          tone: 'caution',
+                          separatorBefore: true,
+                          onSelect: () => openEnquiry(pr),
+                        },
+                        {
+                          key: 'chat',
+                          label: UI_STRINGS.common.chat,
+                          title: UI_STRINGS.common.openCommunicationAndChatHistory,
+                          icon: <MessageSquare size={14} />,
+                          tone: 'accent',
+                          onSelect: () => openChat(pr),
+                        },
+                        {
+                          key: 'revert',
+                          label: UI_STRINGS.common.revert,
+                          title: UI_STRINGS.common.revertBOQToProjectUserForCorrection,
+                          icon: <RotateCcw size={14} />,
+                          tone: 'caution',
+                          separatorBefore: true,
+                          disabled: processing,
+                          onSelect: () => {
+                            setSelectedPr(pr);
+                            setRevertModalOpen(true);
+                          },
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))

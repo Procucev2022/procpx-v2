@@ -1108,6 +1108,7 @@ model StandardBoqItem {
   subcategory             String   // Flooring, False Ceiling, etc.
   standardDescription     String
   detailedSpecification   String
+  specificationScope      String?  // Specification & scope of work (optional, migration 0038)
   uom                     String   // SQFT, NOS, RMT, etc.
   brandMake               String?
   benchmarkRate           Float?   // e.g. 145.0

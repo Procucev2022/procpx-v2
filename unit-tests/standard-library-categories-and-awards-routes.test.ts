@@ -87,7 +87,7 @@ describe('standard BOQ library API', () => {
     });
     expect(db.standardBoqItem.findMany).toHaveBeenCalledWith({
       where: { tenantId: 'tenant-1', isActive: true, sector: 'RETAIL', projectType: 'STORE', category: UI_STRINGS.componentsRateCardsInitiateRateCardWorkspace.electrical, subcategory: 'Wiring', OR: [
-        { itemCode: { contains: 'Cable' } }, { standardDescription: { contains: 'Cable' } }, { detailedSpecification: { contains: 'Cable' } }, { brandMake: { contains: 'Cable' } },
+        { itemCode: { contains: 'Cable' } }, { standardDescription: { contains: 'Cable' } }, { detailedSpecification: { contains: 'Cable' } }, { specificationScope: { contains: 'Cable' } }, { brandMake: { contains: 'Cable' } },
       ] },
       orderBy: [{ category: 'asc' }, { itemCode: 'asc' }, { id: 'asc' }],
       skip: 0,
@@ -159,6 +159,7 @@ describe('standard BOQ library API', () => {
       { ...baseItem, subcategory: 'G'.repeat(170) },
       { ...baseItem, standardDescription: 'D'.repeat(2_000) },
       { ...baseItem, detailedSpecification: 'S'.repeat(5_000) },
+      { ...baseItem, specificationScope: 'S'.repeat(5_000) },
       { ...baseItem, brandMake: 'B'.repeat(170) },
       { ...baseItem, costDrivers: 'C'.repeat(6_000) },
       { ...baseItem, benchmarkRate: 'not-a-number' },
@@ -208,6 +209,28 @@ describe('standard BOQ library API', () => {
     expect(batch[2].sql).toContain('audit_logs');
     expect(db.standardBoqItem.create).not.toHaveBeenCalled();
     expect(db.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('persists Specification & Scope and Brand / Make in their own insert columns', async () => {
+    db.category.findMany.mockResolvedValueOnce([{ name: 'Electrical' }]);
+    db.standardBoqItem.findMany.mockResolvedValueOnce([]);
+    (writeD1BatchAtomically as jest.Mock).mockResolvedValueOnce(Array.from({ length: 3 }, () => ({ meta: { changes: 1 } })));
+    await expect(createStandardItems(request('http://localhost/api/boq/standard-library', [
+      { itemCode: 'SCOPE-1', standardDescription: 'Cable', category: 'Electrical', uom: 'm', specificationScope: '  Supply and terminate  ', brandMake: ' Polycab ' },
+      { itemCode: 'SCOPE-2', standardDescription: 'Cable', category: 'Electrical', uom: 'm', specificationScope: '   ' },
+    ]))).resolves.toMatchObject({ ok: true, status: 201 });
+    const [first, second] = (writeD1BatchAtomically as jest.Mock).mock.calls.at(-1)?.[0] as Array<{ sql: string; values: unknown[] }>;
+    const columns = first.sql.slice(first.sql.indexOf('(') + 1, first.sql.indexOf(')')).split(',').map((column) => column.trim().replace(/"/g, ''));
+    // Pair every column with its VALUES slot; only "?" slots are bound from the values array.
+    const slots = first.sql.split('VALUES')[1].replace(/[()\s]/g, '').split(',');
+    expect(slots).toHaveLength(columns.length);
+    const boundColumns = columns.filter((_, index) => slots[index] === '?');
+    expect(boundColumns).toHaveLength(first.values.length);
+    const valueOf = (values: unknown[], column: string) => values[boundColumns.indexOf(column)];
+    expect(valueOf(first.values, 'specificationScope')).toBe('Supply and terminate');
+    expect(valueOf(first.values, 'brandMake')).toBe('Polycab');
+    expect(valueOf(second.values, 'specificationScope')).toBeNull();
+    expect(valueOf(second.values, 'brandMake')).toBeNull();
   });
 
   it('accepts a direct item array and reports storage errors', async () => {

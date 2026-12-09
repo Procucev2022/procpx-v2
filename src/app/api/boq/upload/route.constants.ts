@@ -4,18 +4,18 @@ export const BOQ_UPLOAD_PERSISTENCE_ATTEMPTS = 2;
 
 export const BOQ_UPLOAD_CREATE_HEADER_SQL = `
   WITH input (
-    "id", "tenantId", "projectId", "createdBy", "createdAt", "updatedAt"
-  ) AS (VALUES (?, ?, ?, ?, ?, ?))
+    "id", "tenantId", "projectId", "createdBy", "createdAt", "updatedAt", "codePrefix"
+  ) AS (VALUES (?, ?, ?, ?, ?, ?, ?))
   INSERT INTO "boqs" (
     "id", "tenantId", "projectId", "costCentreId", "boqCode", "title", "description", "category", "scope",
     "status", "purpose", "createdAt", "updatedAt", "createdBy"
   )
   SELECT i."id", i."tenantId", i."projectId", NULL,
-    'BOQ-' || project."projectCode" || '-' || printf('%03d', COALESCE((
-      SELECT MAX(CAST(substr(existing."boqCode", length('BOQ-' || project."projectCode" || '-') + 1) AS INTEGER))
+    i."codePrefix" || printf('%03d', COALESCE((
+      SELECT MAX(CAST(substr(existing."boqCode", length(i."codePrefix") + 1) AS INTEGER))
       FROM "boqs" existing
-      WHERE existing."tenantId" = i."tenantId" AND existing."projectId" = i."projectId"
-        AND substr(existing."boqCode", 1, length('BOQ-' || project."projectCode" || '-')) = 'BOQ-' || project."projectCode" || '-'
+      WHERE existing."tenantId" = i."tenantId"
+        AND existing."boqCode" >= i."codePrefix" AND existing."boqCode" < i."codePrefix" || ':'
     ), 0) + 1),
     NULL, NULL, NULL, NULL, 'DRAFT', NULL, i."createdAt", i."updatedAt", i."createdBy"
   FROM input i

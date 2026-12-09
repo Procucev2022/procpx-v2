@@ -9,6 +9,7 @@ export interface StandardItem {
   subcategory: string;
   standardDescription: string;
   detailedSpecification: string;
+  specificationScope?: string | null;
   uom: string;
   brandMake: string | null;
   benchmarkRate: number | null;

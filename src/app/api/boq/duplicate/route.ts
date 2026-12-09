@@ -20,6 +20,7 @@ import {
   BOQ_DUPLICATE_PREPARATION_STATUS,
   BOQ_DUPLICATE_REVISION_STATUS,
 } from './route.constants';
+import { boqCodePrefix } from '@/lib/boq-code';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -85,7 +86,7 @@ export async function POST(req: NextRequest) {
     const statements: D1BatchInputStatement[] = [{
       sql: BOQ_DUPLICATE_INSERT_NEXT_CODE_SQL,
       values: [newBoqId, ctx.tenantId, sourceBoq.projectId, sourceBoq.costCentreId, newBoqTitle,
-        sourceBoq.category, sourceBoq.scope, sourceBoq.purpose, 'DRAFT', createdBy, now, now],
+        sourceBoq.category, sourceBoq.scope, sourceBoq.purpose, 'DRAFT', createdBy, now, now, boqCodePrefix(ctx.tenantName, now)],
     }, {
       sql: BOQ_REVISION_INSERT_AFTER_HEADER_SQL,
       values: [newRevisionId, ctx.tenantId, newBoqId, sourceBoq.costCentreId, 0, 'R0',
