@@ -29,6 +29,7 @@ import {
   BOQ_TEMPLATE_CREATE_NOTES,
   BOQ_TEMPLATE_SOURCE_TYPE,
 } from './route.constants';
+import { boqCodePrefix } from '@/lib/boq-code';
 
 class InvalidTemplateError extends Error {}
 
@@ -306,7 +307,7 @@ export async function POST(req: NextRequest) {
       statements.push({
         sql: BOQ_INSERT_NEXT_CODE_SQL,
         values: [targetBoqId, ctx.tenantId, projectId, costCentreId, boqTitle, boqDescription, category || null, null,
-          'DRAFT', purpose, ctx.userId, now, now],
+          'DRAFT', purpose, ctx.userId, now, now, boqCodePrefix(ctx.tenantName, now)],
       });
     } else {
       if (currentRevision) {

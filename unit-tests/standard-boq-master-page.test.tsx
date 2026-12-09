@@ -219,6 +219,70 @@ describe('standard BOQ master page', () => {
     fireEvent.click(screen.getAllByRole('button', { name: '' }).find(button => button.querySelector('svg'))!);
   });
 
+  it('captures, saves, shows, searches and imports Specification & Scope and Brand / Make', async () => {
+    const SCOPE_TEXT = 'Supply, draw and terminate incl. testing';
+    const BRAND_TEXT = 'Polycab';
+    standardItems = [{ ...items[0], specificationScope: SCOPE_TEXT, brandMake: BRAND_TEXT }, items[1]];
+    render(<StandardBoqCreationPage />);
+
+    // Item details show both new columns; a missing brand falls back to the placeholder dash.
+    await findInGroups('STD-EXIST');
+    const existingRow = screen.getByText('STD-EXIST').closest('tr')!;
+    const detailTable = existingRow.closest('table')!;
+    expect(within(detailTable).getByRole('columnheader', { name: uiStringPattern(UI_STRINGS.appAppMastersStandardBoqPage.specificationAndScope) })).toBeInTheDocument();
+    expect(within(detailTable).getByRole('columnheader', { name: uiStringPattern(UI_STRINGS.common.brandMake) })).toBeInTheDocument();
+    expect(within(existingRow).getByText(SCOPE_TEXT)).toBeInTheDocument();
+    expect(within(existingRow).getByText(BRAND_TEXT)).toBeInTheDocument();
+
+    // Search matches on brand as well as scope.
+    const searchBox = screen.getByPlaceholderText(uiStringPattern(UI_STRINGS.appAppMastersStandardBoqPage.searchByCodeDescriptionSpecification));
+    fireEvent.change(searchBox, { target: { value: BRAND_TEXT.toLowerCase() } });
+    expect(screen.getByText('STD-EXIST')).toBeInTheDocument();
+    expect(screen.queryByText('STD-ZERO')).not.toBeInTheDocument();
+    fireEvent.change(searchBox, { target: { value: '' } });
+
+    // The create form has both inputs after BOQ Description and sends them; blank scope is sent as null.
+    fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppMastersStandardBoqPage.createStandardBOQItems) }));
+    const headers = screen.getAllByRole('columnheader').map((header) => header.textContent?.trim());
+    const boqDescriptionIndex = headers.lastIndexOf(UI_STRINGS.common.bOQDescription.trim());
+    expect(headers.slice(boqDescriptionIndex + 1, boqDescriptionIndex + 3)).toEqual([
+      UI_STRINGS.appAppMastersStandardBoqPage.specificationAndScope.trim(),
+      UI_STRINGS.common.brandMake.trim(),
+    ]);
+    fireEvent.change(screen.getByPlaceholderText(uiStringPattern(UI_STRINGS.appAppMastersStandardBoqPage.sTDCIV001)), { target: { value: 'STD-SCOPE-1' } });
+    fireEvent.change(screen.getByPlaceholderText(uiStringPattern(UI_STRINGS.appAppMastersStandardBoqPage.eGVitrifiedFloorTile600x600)), { target: { value: 'Cable run' } });
+    fireEvent.change(screen.getByRole('textbox', { name: uiStringPattern(UI_STRINGS.appAppMastersStandardBoqPage.specificationAndScope) }), { target: { value: `  ${SCOPE_TEXT}  ` } });
+    fireEvent.change(screen.getByRole('textbox', { name: uiStringPattern(UI_STRINGS.common.brandMake) }), { target: { value: ` ${BRAND_TEXT} ` } });
+    fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppMastersStandardBoqPage.addAnotherStandardItem) }));
+    fireEvent.change(screen.getAllByPlaceholderText(uiStringPattern(UI_STRINGS.appAppMastersStandardBoqPage.eGVitrifiedFloorTile600x600))[1], { target: { value: 'Second run' } });
+    fireEvent.submit(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppMastersStandardBoqPage.standardBOQ, '', true) }).closest('form')!);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/boq/standard-library', expect.objectContaining({ method: 'POST' })));
+    const createPayload = JSON.parse(fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')![1].body as string);
+    expect(createPayload.items).toEqual([
+      expect.objectContaining({ itemCode: 'STD-SCOPE-1', specificationScope: SCOPE_TEXT, brandMake: BRAND_TEXT }),
+      expect.objectContaining({ standardDescription: 'Second run', specificationScope: null, brandMake: null }),
+    ]);
+
+    // Excel import reads the new column, lets it be edited in the preview, and sends both fields.
+    fetchMock.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppMastersStandardBoqPage.uploadExcel) }));
+    await chooseWorkbook([
+      { 'Item Code *': 'STD-SCOPE-IMP', 'Category *': 'Electrical', 'Item Description *': 'Imported cable', 'UOM *': 'MTR', 'Specification & Scope': 'Imported scope', 'Brand / Make': 'Finolex' },
+      { 'Item Code *': 'STD-SCOPE-ALIAS', 'Category *': 'Electrical', 'Item Description *': 'Alias cable', 'UOM *': 'MTR', Scope: 'Alias scope' },
+    ]);
+    const importRow = screen.getByDisplayValue('STD-SCOPE-IMP').closest('tr')!;
+    expect(within(importRow).getByDisplayValue('Imported scope')).toBeInTheDocument();
+    fireEvent.change(within(importRow).getByDisplayValue('Finolex'), { target: { value: 'Finolex Cables' } });
+    fireEvent.change(within(importRow).getByDisplayValue('Imported scope'), { target: { value: 'Edited scope' } });
+    fireEvent.click(screen.getByRole('button', { name: uiStringPattern(UI_STRINGS.appAppMastersStandardBoqPage.confirmImportLengthValidItems) }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/boq/standard-library', expect.objectContaining({ method: 'POST' })));
+    const importPayload = JSON.parse(fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')![1].body as string);
+    expect(importPayload).toEqual([
+      expect.objectContaining({ itemCode: 'STD-SCOPE-IMP', specificationScope: 'Edited scope', brandMake: 'Finolex Cables' }),
+      expect.objectContaining({ itemCode: 'STD-SCOPE-ALIAS', specificationScope: 'Alias scope', brandMake: null }),
+    ]);
+  });
+
   it('reports existing codes, server errors, and network failures on standard item creation', async () => {
     render(<StandardBoqCreationPage />);
     await findInGroups('STD-EXIST');

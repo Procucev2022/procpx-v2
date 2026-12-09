@@ -112,11 +112,12 @@ export default function StandardBoqCreationPage() {
     itemCode: string;
     description: string;
     specification: string;
+    specificationScope: string;
     uom: string;
     rate: string;
     brandMake: string;
   }>>([
-    { itemCode: '', description: '', specification: '', uom: 'SQFT', rate: '', brandMake: '' }
+    { itemCode: '', description: '', specification: '', specificationScope: '', uom: 'SQFT', rate: '', brandMake: '' }
   ]);
 
   const [saving, setSaving] = useState(false);
@@ -133,6 +134,7 @@ export default function StandardBoqCreationPage() {
     subcategory: string;
     standardDescription: string;
     detailedSpecification: string;
+    specificationScope: string;
     uom: string;
     benchmarkRate: string;
     brandMake: string;
@@ -265,6 +267,7 @@ export default function StandardBoqCreationPage() {
         itemCode: `${codePrefix}-${String(items.length + 1).padStart(3, '0')}`,
         description: '',
         specification: '',
+        specificationScope: '',
         uom: 'SQFT',
         rate: '',
         brandMake: '',
@@ -281,6 +284,7 @@ export default function StandardBoqCreationPage() {
         itemCode: `${codePrefix}-${String(items.length + prev.length + 1).padStart(3, '0')}`,
         description: '',
         specification: '',
+        specificationScope: '',
         uom: 'SQFT',
         rate: '',
         brandMake: '',
@@ -356,6 +360,7 @@ export default function StandardBoqCreationPage() {
           itemCode: l.itemCode.trim(),
           standardDescription: l.description.trim(),
           detailedSpecification: l.specification.trim() || l.description.trim(),
+          specificationScope: l.specificationScope.trim() || null,
           uom: l.uom.trim().toUpperCase(),
           benchmarkRate: l.rate ? parseFloat(l.rate) : null,
           brandMake: l.brandMake.trim() || null,
@@ -396,11 +401,12 @@ export default function StandardBoqCreationPage() {
       'Item Code *',
       'Item Description *',
       'BOQ Description',
+      'Specification & Scope',
+      'Brand / Make',
       'UOM *',
       'Category *',
       'Sub-category',
       'Benchmark Rate (₹)',
-      'Brand / Make',
       'Sector',
       'Project Type',
     ];
@@ -411,11 +417,12 @@ export default function StandardBoqCreationPage() {
         'STD-CIV-001',
         '600x600 mm Vitrified Floor Tiles (Heavy Traffic)',
         'Full body 10mm thickness, matte anti-skid surface, PEI Group 5',
+        'Supply, lay and grout tiles on prepared base incl. spacers, cleaning and protection',
+        'Somany / Kajaria',
         'SQFT',
         categories[0]?.name || 'Civil & Interior',
         'Flooring',
         125.0,
-        'Somany / Kajaria',
         'RETAIL',
         'Store Fitout',
       ],
@@ -424,11 +431,12 @@ export default function StandardBoqCreationPage() {
         'STD-ELE-001',
         '2.5 SQMM FRLS Multi-strand Copper Cable',
         '1100V fire-retardant low-smoke copper wire in 25mm PVC conduit',
+        'Supply, draw and terminate cable incl. testing and labelling',
+        'Havells / Polycab',
         'MTR',
         categories.find(c => c.name.toLowerCase().includes('ele'))?.name || 'Electrical',
         'Wiring',
         65.0,
-        'Havells / Polycab',
         'RETAIL',
         'Store Fitout',
       ],
@@ -520,6 +528,7 @@ export default function StandardBoqCreationPage() {
           const subcategory = r['Subcategory'] || r['Sub-category'] || 'General';
           const standardDescription = r['Item Description *'] || r['Item Description'] || r['Description'] || '';
           const detailedSpecification = r['BOQ Description'] || r['Detailed Specification'] || r['Specification'] || standardDescription;
+          const specificationScope = r['Specification & Scope'] || r['Specification and Scope'] || r['Scope'] || '';
           const uom = r['UOM *'] || r['UOM'] || r['Unit'] || 'NOS';
           const benchmarkRate = r['Benchmark Rate (₹)'] || r['Benchmark Rate'] || r['Rate'] || '';
           const brandMake = r['Brand / Make'] || r['Brand'] || r['Make'] || '';
@@ -533,6 +542,7 @@ export default function StandardBoqCreationPage() {
             subcategory: String(subcategory).trim(),
             standardDescription: String(standardDescription).trim(),
             detailedSpecification: String(detailedSpecification).trim(),
+            specificationScope: String(specificationScope).trim(),
             uom: String(uom).trim().toUpperCase(),
             benchmarkRate: String(benchmarkRate).trim(),
             brandMake: String(brandMake).trim(),
@@ -574,6 +584,7 @@ export default function StandardBoqCreationPage() {
         subcategory: r.subcategory || 'General',
         standardDescription: r.standardDescription,
         detailedSpecification: r.detailedSpecification || r.standardDescription,
+        specificationScope: r.specificationScope || null,
         uom: r.uom,
         benchmarkRate: r.benchmarkRate ? parseFloat(r.benchmarkRate) : null,
         brandMake: r.brandMake || null,
@@ -615,6 +626,8 @@ export default function StandardBoqCreationPage() {
       it.itemCode.toLowerCase().includes(q) ||
       it.standardDescription.toLowerCase().includes(q) ||
       it.detailedSpecification.toLowerCase().includes(q) ||
+      (it.specificationScope || '').toLowerCase().includes(q) ||
+      (it.brandMake || '').toLowerCase().includes(q) ||
       it.category.toLowerCase().includes(q)
     );
   });
@@ -892,6 +905,8 @@ export default function StandardBoqCreationPage() {
                                   <th style={{ padding: '0 12px', width: 120 }}>{UI_STRINGS.common.itemCode}</th>
                                   <th style={{ padding: '0 12px', minWidth: 200 }}>{UI_STRINGS.common.itemDescription}</th>
                                   <th style={{ padding: '0 12px', minWidth: 220 }}>{UI_STRINGS.common.bOQDescription}</th>
+                                  <th style={{ padding: '0 12px', minWidth: 220 }}>{UI_STRINGS.appAppMastersStandardBoqPage.specificationAndScope}</th>
+                                  <th style={{ padding: '0 12px', minWidth: 140 }}>{UI_STRINGS.common.brandMake}</th>
                                   <th style={{ padding: '0 12px', width: 70, textAlign: 'center' }}>{UI_STRINGS.common.uOM}</th>
                                   <th style={{ padding: '0 12px', width: 120, textAlign: 'right' }}>{UI_STRINGS.common.benchmarkRate}</th>
                                   <th style={{ padding: '0 12px', width: 90 }}>{UI_STRINGS.common.sector}</th>
@@ -917,6 +932,17 @@ export default function StandardBoqCreationPage() {
                         itemDescription={it.standardDescription}
                         maxWidth={220}
                       />
+                    </td>
+                    <td style={{ padding: '10px 12px' }}>
+                      <SpecificationCell
+                        specification={it.specificationScope}
+                        lineNumber={it.itemCode}
+                        itemDescription={it.standardDescription}
+                        maxWidth={220}
+                      />
+                    </td>
+                    <td style={{ padding: '12px', color: '#334155', fontWeight: 600 }}>
+                      {it.brandMake || UI_STRINGS.common.copy4s9bsz}
                     </td>
                     <td style={{ padding: '12px', fontWeight: 700, color: '#1e3a8a', textAlign: 'center' }}>
                       {it.uom}
@@ -956,7 +982,7 @@ export default function StandardBoqCreationPage() {
       {/* CREATE MULTI-ITEM STANDARD BOQ MODAL */}
       {modalOpen && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20 }}>
-          <div className="card" style={{ background: '#ffffff', borderRadius: 8, width: '100%', maxWidth: 960, maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
+          <div className="card" style={{ background: '#ffffff', borderRadius: 8, width: '100%', maxWidth: 1240, maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <BookOpen size={20} color="#2563eb" />
@@ -1041,14 +1067,16 @@ export default function StandardBoqCreationPage() {
               </div>
 
               {/* Multi-Row Items Table */}
-              <div style={{ flex: 1, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 8, marginBottom: 16 }}>
-                <table className="table" style={{ width: '100%', fontSize: 12 }}>
+              <div style={{ flex: 1, overflow: 'auto', border: '1px solid #e2e8f0', borderRadius: 8, marginBottom: 16 }}>
+                <table className="table" style={{ width: '100%', minWidth: 1160, fontSize: 12 }}>
                   <thead style={{ position: 'sticky', top: 0, background: '#f8fafc', zIndex: 10 }}>
                     <tr style={{ height: 36, borderBottom: '1px solid #e2e8f0', textAlign: 'left' }}>
                       <th style={{ padding: '0 8px', width: 50 }}>{UI_STRINGS.common.sNo2}</th>
                       <th style={{ padding: '0 8px', width: 130 }}>{UI_STRINGS.appAppMastersStandardBoqPage.itemCode}</th>
                       <th style={{ padding: '0 8px', width: 260 }}>{UI_STRINGS.common.itemDescription2}</th>
                       <th style={{ padding: '0 8px', width: 220 }}>{UI_STRINGS.common.bOQDescription}</th>
+                      <th style={{ padding: '0 8px', width: 220 }}>{UI_STRINGS.appAppMastersStandardBoqPage.specificationAndScope}</th>
+                      <th style={{ padding: '0 8px', width: 160 }}>{UI_STRINGS.common.brandMake}</th>
                       <th style={{ padding: '0 8px', width: 100 }}>{UI_STRINGS.common.uOM2}</th>
                       <th style={{ padding: '0 8px', width: 100 }}>{UI_STRINGS.common.rate}</th>
                       <th style={{ padding: '0 8px', width: 50, textAlign: 'center' }}></th>
@@ -1088,6 +1116,28 @@ export default function StandardBoqCreationPage() {
                             placeholder={UI_STRINGS.appAppMastersStandardBoqPage.detailedTechnicalSpec}
                             value={line.specification}
                             onChange={e => handleUpdateRow(idx, 'specification', e.target.value)}
+                            className="input-field"
+                            style={{ width: '100%', height: 32, fontSize: 12 }}
+                          />
+                        </td>
+                        <td style={{ padding: '6px 8px' }}>
+                          <input
+                            type="text"
+                            placeholder={UI_STRINGS.appAppMastersStandardBoqPage.specificationAndScopePlaceholder}
+                            aria-label={UI_STRINGS.appAppMastersStandardBoqPage.specificationAndScope}
+                            value={line.specificationScope}
+                            onChange={e => handleUpdateRow(idx, 'specificationScope', e.target.value)}
+                            className="input-field"
+                            style={{ width: '100%', height: 32, fontSize: 12 }}
+                          />
+                        </td>
+                        <td style={{ padding: '6px 8px' }}>
+                          <input
+                            type="text"
+                            placeholder={UI_STRINGS.appAppMastersStandardBoqPage.brandMakePlaceholder}
+                            aria-label={UI_STRINGS.common.brandMake}
+                            value={line.brandMake}
+                            onChange={e => handleUpdateRow(idx, 'brandMake', e.target.value)}
                             className="input-field"
                             style={{ width: '100%', height: 32, fontSize: 12 }}
                           />
@@ -1328,6 +1378,8 @@ export default function StandardBoqCreationPage() {
                           <th style={{ padding: '0 10px', width: 120 }}>{UI_STRINGS.common.subCategory}</th>
                           <th style={{ padding: '0 10px', width: 180 }}>{UI_STRINGS.common.itemDescription2}</th>
                           <th style={{ padding: '0 10px', width: 180 }}>{UI_STRINGS.common.bOQDescription}</th>
+                          <th style={{ padding: '0 10px', width: 180 }}>{UI_STRINGS.appAppMastersStandardBoqPage.specificationAndScope}</th>
+                          <th style={{ padding: '0 10px', width: 140 }}>{UI_STRINGS.common.brandMake}</th>
                           <th style={{ padding: '0 10px', width: 85 }}>{UI_STRINGS.common.uOM2}</th>
                           <th style={{ padding: '0 10px', width: 95 }}>{UI_STRINGS.common.rate}</th>
                           <th style={{ padding: '0 10px' }}>{UI_STRINGS.appAppMastersStandardBoqPage.validationDetails}</th>
@@ -1409,6 +1461,26 @@ export default function StandardBoqCreationPage() {
                                   className="input-field"
                                   style={{ width: '100%', height: 30, fontSize: 11, padding: '2px 6px' }}
                                   placeholder={UI_STRINGS.common.bOQDescription}
+                                />
+                              </td>
+                              <td style={{ padding: '6px 10px' }}>
+                                <input
+                                  type="text"
+                                  value={row.specificationScope}
+                                  onChange={e => handleUpdateParsedRow(row.id, 'specificationScope', e.target.value)}
+                                  className="input-field"
+                                  style={{ width: '100%', height: 30, fontSize: 11, padding: '2px 6px' }}
+                                  placeholder={UI_STRINGS.appAppMastersStandardBoqPage.specificationAndScope}
+                                />
+                              </td>
+                              <td style={{ padding: '6px 10px' }}>
+                                <input
+                                  type="text"
+                                  value={row.brandMake}
+                                  onChange={e => handleUpdateParsedRow(row.id, 'brandMake', e.target.value)}
+                                  className="input-field"
+                                  style={{ width: '100%', height: 30, fontSize: 11, padding: '2px 6px' }}
+                                  placeholder={UI_STRINGS.common.brandMake}
                                 />
                               </td>
                               <td style={{ padding: '6px 10px' }}>

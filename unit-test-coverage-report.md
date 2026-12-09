@@ -2,21 +2,22 @@
 
 Generated from `coverage/unit/coverage-summary.json` by `npm run coverage:report`.
 
-Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
+Files included: **383**. Files meeting all four 90% thresholds: **383/383**.
 
 | Overall | Coverage |
 | --- | ---: |
-| statements | 99.33% (105303/106006) |
-| branches | 93.79% (23956/25542) |
-| functions | 98.65% (2054/2082) |
-| lines | 99.33% (105303/106006) |
+| statements | 99.33% (105743/106446) |
+| branches | 93.80% (24033/25619) |
+| functions | 98.61% (2070/2099) |
+| lines | 99.33% (105743/106446) |
 
 | File | Statements | Branches | Functions | Lines | Gate |
 | --- | ---: | ---: | ---: | ---: | :---: |
 | `src/app/(app)/admin/masters/page.tsx` | 100.00% | 94.33% | 95.23% | 100.00% | PASS |
 | `src/app/(app)/admin/users/page.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/admin/users/page.tsx` | 100.00% | 98.49% | 96.42% | 100.00% | PASS |
-| `src/app/(app)/approvals/boq-pr/page.tsx` | 99.85% | 91.77% | 96.66% | 99.85% | PASS |
+| `src/app/(app)/approvals/boq-pr/page.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
+| `src/app/(app)/approvals/boq-pr/page.tsx` | 99.86% | 91.77% | 96.66% | 99.86% | PASS |
 | `src/app/(app)/approvals/budget/page.tsx` | 97.99% | 90.27% | 96.15% | 97.99% | PASS |
 | `src/app/(app)/approvals/rate-cards/page.tsx` | 98.47% | 90.28% | 95.65% | 98.47% | PASS |
 | `src/app/(app)/approvals/vendor-ratings/page.tsx` | 100.00% | 98.29% | 95.00% | 100.00% | PASS |
@@ -44,7 +45,7 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/app/(app)/layout.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/masters/categories/page.tsx` | 100.00% | 97.02% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/masters/standard-boq/page.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
-| `src/app/(app)/masters/standard-boq/page.tsx` | 98.99% | 91.54% | 98.18% | 98.99% | PASS |
+| `src/app/(app)/masters/standard-boq/page.tsx` | 99.03% | 91.89% | 96.61% | 99.03% | PASS |
 | `src/app/(app)/pr/new/page.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/pr/page.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/procurement/approved-boqs/page.tsx` | 100.00% | 93.58% | 100.00% | 100.00% | PASS |
@@ -77,7 +78,7 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/app/(app)/vendor-portal/ppos/page.tsx` | 99.43% | 90.78% | 100.00% | 99.43% | PASS |
 | `src/app/(app)/vendor-portal/profile/page.tsx` | 100.00% | 98.33% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/vendor-portal/rate-cards/page.tsx` | 100.00% | 94.95% | 100.00% | 100.00% | PASS |
-| `src/app/(app)/vendor-portal/rfqs/[id]/page.tsx` | 99.43% | 94.91% | 100.00% | 99.43% | PASS |
+| `src/app/(app)/vendor-portal/rfqs/[id]/page.tsx` | 99.43% | 94.89% | 100.00% | 99.43% | PASS |
 | `src/app/(app)/vendor-portal/rfqs/page.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/(app)/vendor-portal/rfqs/page.tsx` | 99.70% | 98.30% | 100.00% | 99.70% | PASS |
 | `src/app/api/actual-costs/route.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
@@ -129,7 +130,7 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/app/api/boq/route.ts` | 100.00% | 95.34% | 100.00% | 100.00% | PASS |
 | `src/app/api/boq/simple-template/download/route.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/api/boq/standard-library/route.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
-| `src/app/api/boq/standard-library/route.ts` | 100.00% | 93.47% | 100.00% | 100.00% | PASS |
+| `src/app/api/boq/standard-library/route.ts` | 100.00% | 93.70% | 100.00% | 100.00% | PASS |
 | `src/app/api/boq/standard/download/route.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/api/boq/standard/download/route.ts` | 100.00% | 97.53% | 100.00% | 100.00% | PASS |
 | `src/app/api/boq/standard/error-report/route.ts` | 100.00% | 94.44% | 100.00% | 100.00% | PASS |
@@ -139,7 +140,7 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/app/api/boq/standard/upload-validate/route.ts` | 98.28% | 94.48% | 100.00% | 98.28% | PASS |
 | `src/app/api/boq/template/route.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/api/boq/upload-template/route.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
-| `src/app/api/boq/upload-template/route.ts` | 97.65% | 91.92% | 100.00% | 97.65% | PASS |
+| `src/app/api/boq/upload-template/route.ts` | 97.66% | 91.92% | 100.00% | 97.66% | PASS |
 | `src/app/api/boq/upload/route.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/app/api/boq/upload/route.ts` | 100.00% | 90.24% | 100.00% | 100.00% | PASS |
 | `src/app/api/budgets/[id]/route.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
@@ -292,6 +293,8 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/components/ui/LongTextCell.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/components/ui/Modal.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/components/ui/PageHeader.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
+| `src/components/ui/RowActionsMenu.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
+| `src/components/ui/RowActionsMenu.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/components/ui/SpecificationCell.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/components/ui/StatusBadge.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/components/ui/Stepper.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
@@ -315,6 +318,8 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/lib/audited-update.ts` | 97.87% | 97.72% | 100.00% | 97.87% | PASS |
 | `src/lib/auth.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/lib/auth.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
+| `src/lib/boq-code.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
+| `src/lib/boq-code.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/lib/boq-cost-breakdown.ts` | 98.31% | 96.29% | 100.00% | 98.31% | PASS |
 | `src/lib/boq-line-order.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/lib/boq-line-pagination.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
@@ -358,7 +363,7 @@ Files included: **378**. Files meeting all four 90% thresholds: **378/378**.
 | `src/lib/observability/query-logging.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/lib/observability/runtime-logger.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/lib/observability/server-logger.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
-| `src/lib/observability/server-logger.ts` | 98.18% | 97.50% | 100.00% | 98.18% | PASS |
+| `src/lib/observability/server-logger.ts` | 98.18% | 97.53% | 100.00% | 98.18% | PASS |
 | `src/lib/observability/shared.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |
 | `src/lib/observability/shared.ts` | 100.00% | 98.48% | 100.00% | 100.00% | PASS |
 | `src/lib/password.constants.ts` | 100.00% | 100.00% | 100.00% | 100.00% | PASS |

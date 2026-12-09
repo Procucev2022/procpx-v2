@@ -57,6 +57,7 @@ export async function GET(req: NextRequest) {
       { itemCode: { contains: search } },
       { standardDescription: { contains: search } },
       { detailedSpecification: { contains: search } },
+      { specificationScope: { contains: search } },
       { brandMake: { contains: search } },
     ];
   }
@@ -143,6 +144,7 @@ export async function POST(req: NextRequest) {
       const projectType = typeof it.projectType === 'string' ? it.projectType.trim() || 'Store Fitout' : 'Store Fitout';
       const subcategory = typeof it.subcategory === 'string' ? it.subcategory.trim() || 'General' : 'General';
       const detailedSpecification = typeof it.detailedSpecification === 'string' ? it.detailedSpecification.trim() || standardDescription : standardDescription;
+      const specificationScope = typeof it.specificationScope === 'string' ? it.specificationScope.trim() || null : null;
       const brandMake = typeof it.brandMake === 'string' ? it.brandMake.trim() || null : null;
       const benchmarkRate = it.benchmarkRate !== undefined && it.benchmarkRate !== null && it.benchmarkRate !== ''
         ? Number(it.benchmarkRate)
@@ -157,6 +159,7 @@ export async function POST(req: NextRequest) {
         || subcategory.length > MAX_STANDARD_BOQ_ITEM_NAME_LENGTH
         || standardDescription.length > MAX_STANDARD_BOQ_ITEM_DESCRIPTION_LENGTH
         || detailedSpecification.length > MAX_STANDARD_BOQ_ITEM_SPECIFICATION_LENGTH
+        || (specificationScope && specificationScope.length > MAX_STANDARD_BOQ_ITEM_SPECIFICATION_LENGTH)
         || (brandMake && brandMake.length > MAX_STANDARD_BOQ_ITEM_NAME_LENGTH)
         || (costDrivers && costDrivers.length > MAX_STANDARD_BOQ_ITEM_COST_DRIVERS_LENGTH)
         || (benchmarkRate !== null && (!Number.isFinite(benchmarkRate) || benchmarkRate < 0))) {
@@ -196,6 +199,7 @@ export async function POST(req: NextRequest) {
         subcategory,
         standardDescription,
         detailedSpecification,
+        specificationScope,
         uom,
         brandMake,
         benchmarkRate,
@@ -238,7 +242,7 @@ export async function POST(req: NextRequest) {
       sql: STANDARD_BOQ_ITEM_INSERT_SQL,
       values: [
         item.id, item.tenantId, item.itemCode, item.sector, item.projectType, item.category,
-        item.subcategory, item.standardDescription, item.detailedSpecification, item.uom,
+        item.subcategory, item.standardDescription, item.detailedSpecification, item.specificationScope, item.uom,
         item.brandMake, item.benchmarkRate, item.costDrivers, createdAt, createdAt,
       ],
     }));

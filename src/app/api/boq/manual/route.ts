@@ -20,6 +20,7 @@ import type { ManualBoqLineInput, ManualBoqRequest } from '@app-types/app/api/bo
 import { MANUAL_BOQ_CREATE_AUDIT_ACTION, MANUAL_BOQ_CREATION_NOTES, MANUAL_BOQ_LINES_SAVED_AUDIT_ACTION } from './route.constants';
 import { writeStructuredLog } from '@/lib/observability/server-logger';
 import { loadActiveBoqReferenceCatalog } from '@/lib/boq-reference-catalog';
+import { boqCodePrefix } from '@/lib/boq-code';
 
 type PreparedLine = {
   lineNumber: string;
@@ -321,7 +322,7 @@ export async function POST(req: NextRequest) {
       statements.push({
         sql: BOQ_INSERT_NEXT_CODE_SQL,
         values: [createdBoqId, ctx.tenantId, projectId, costCentreId, title, description, category || null, null,
-          'DRAFT', purpose, createdBy, now, now],
+          'DRAFT', purpose, createdBy, now, now, boqCodePrefix(ctx.tenantName, now)],
       }, {
         sql: BOQ_REVISION_INSERT_AFTER_HEADER_SQL,
         values: [revisionId, ctx.tenantId, createdBoqId, revisionCostCentreId, 0, 'R0', 'DRAFT', 'DRAFT',

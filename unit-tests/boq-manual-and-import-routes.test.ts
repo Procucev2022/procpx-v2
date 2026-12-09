@@ -151,7 +151,8 @@ describe('manual BOQ workspace API', () => {
     const statements = writeBatch.mock.calls[0][0];
     expect(statements).toHaveLength(6);
     expect(statements.every((statement: { sql: string; values: unknown[] }) => (statement.sql.match(/\?/g) || []).length === statement.values.length)).toBe(true);
-    expect(statements[0].sql).toContain('MAX(CAST(substr(existing."boqCode", length(\'BOQ-\' || project."projectCode" || \'-\') + 1) AS INTEGER))');
+    expect(statements[0].sql).toContain('MAX(CAST(substr(existing."boqCode", length(i."codePrefix") + 1) AS INTEGER))');
+    expect(statements[0].values.at(-1)).toMatch(/^[A-Z0-9]{3}-BOQ-\d{6}-$/);
     expect(statements[1].sql).toContain('WHERE changes() = 1');
     expect(statements[1].values).toContain(MANUAL_BOQ_CREATION_NOTES);
     expect(statements[2].sql).toContain('replace(?, \'{{boqCode}}\', boq."boqCode")');

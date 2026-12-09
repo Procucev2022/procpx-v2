@@ -17,6 +17,7 @@ import type { StandardLibraryBoqItemInput, StandardLibraryBoqRequest } from '@ap
 import { STANDARD_LIBRARY_BOQ_AUDIT_ACTION, STANDARD_LIBRARY_BOQ_SOURCE_REFERENCE, STANDARD_LIBRARY_BOQ_SOURCE_TYPE } from './route.constants';
 import { writeStructuredLog } from '@/lib/observability/server-logger';
 import { loadActiveBoqReferenceCatalog } from '@/lib/boq-reference-catalog';
+import { boqCodePrefix } from '@/lib/boq-code';
 
 function optionalNumber(value: unknown): number | null {
   if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) return null;
@@ -84,7 +85,7 @@ export async function POST(req: NextRequest) {
 
     const statements: D1BatchInputStatement[] = [{
       sql: BOQ_INSERT_NEXT_CODE_SQL,
-      values: [boqId, ctx.tenantId, projectId, costCentreId, null, null, null, null, 'DRAFT', null, ctx.userId, now, now],
+      values: [boqId, ctx.tenantId, projectId, costCentreId, null, null, null, null, 'DRAFT', null, ctx.userId, now, now, boqCodePrefix(ctx.tenantName, now)],
     }, {
       sql: BOQ_REVISION_INSERT_AFTER_HEADER_SQL,
       values: [revisionId, ctx.tenantId, boqId, costCentreId, 0, 'R0', 'DRAFT', 'STANDARDISED', 'NOT_ADDED_TO_BUDGET',

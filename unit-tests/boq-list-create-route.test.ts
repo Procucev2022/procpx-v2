@@ -38,7 +38,7 @@ const successResponse = apiSuccess as jest.Mock;
 const writeBatch = writeD1BatchAtomically as jest.Mock;
 const structuredLog = writeStructuredLog as jest.Mock;
 const listPageWindow = getListPageWindow as jest.Mock;
-const context = { tenantId: 'tenant-1', userId: 'user-1', userEmail: 'buyer@example.com', role: 'PROJECT_USER' };
+const context = { tenantId: 'tenant-1', tenantName: 'Procucev Retail Demo', userId: 'user-1', userEmail: 'buyer@example.com', role: 'PROJECT_USER' };
 const getRequest = (query = '') => new NextRequest(`http://localhost/api/boq${query}`);
 const postRequest = (body: unknown) => new NextRequest('http://localhost/api/boq', {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -175,7 +175,8 @@ describe('BOQ list and create API', () => {
     const statements = writeBatch.mock.calls[0][0];
     expect(statements).toHaveLength(3);
     expect(statements.every((statement: { sql: string; values: unknown[] }) => (statement.sql.match(/\?/g) || []).length === statement.values.length)).toBe(true);
-    expect(statements[0].sql).toContain("'BOQ-' || project.\"projectCode\"");
+    expect(statements[0].sql).toContain(`i."codePrefix" || printf('%03d'`);
+    expect(statements[0].values.at(-1)).toMatch(/^PRD-BOQ-\d{6}-$/);
     expect(statements[0].values).toEqual(expect.arrayContaining(['tenant-1', 'project-1', 'cc-1', 'Store Electrical', 'L1 areas', 'Power, Lighting', 'BUDGET']));
     expect(statements[1].values[8]).toBe('BUDGET_DRAFT');
     expect(statements[1].values[9]).toBe('PR_NOT_CREATED');

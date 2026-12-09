@@ -14,6 +14,7 @@ import type { BoqCreateRequest } from '@app-types/app/api/boq/route.types';
 import { BOQ_CREATE_AUDIT_ACTION, BOQ_DEFAULT_PROJECT_TYPE, BOQ_DEFAULT_SECTOR, BOQ_INITIAL_REVISION_SOURCE_TYPE } from './route.constants';
 import { writeStructuredLog } from '@/lib/observability/server-logger';
 import { readByD1FilterChunks } from '@/lib/d1-query';
+import { boqCodePrefix } from '@/lib/boq-code';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -197,7 +198,7 @@ export async function POST(req: NextRequest) {
     const statements: D1BatchInputStatement[] = [
       {
         sql: BOQ_INSERT_NEXT_CODE_SQL,
-        values: [boqId, ctx.tenantId, projectId, costCentreId, title, description, category, scope, 'DRAFT', purpose, createdBy, now, now],
+        values: [boqId, ctx.tenantId, projectId, costCentreId, title, description, category, scope, 'DRAFT', purpose, createdBy, now, now, boqCodePrefix(ctx.tenantName, now)],
       },
       {
         sql: BOQ_REVISION_INSERT_AFTER_HEADER_SQL,

@@ -33,6 +33,14 @@ jest.mock('next/link', () => ({
 jest.mock('../src/components/ui/PageHeader', () => ({
   PageHeader: ({ title, subtitle, actions, badge }: any) => <header><h1>{title}</h1><p>{subtitle}</p>{badge}{actions}</header>,
 }));
+// The kebab menu has its own tests (row-actions-menu.test.tsx); here its items render inline
+// so the page's workflow assertions can target each action directly within its row.
+jest.mock('../src/components/ui/RowActionsMenu', () => ({
+  __esModule: true,
+  default: ({ items }: import('../src/components/ui/RowActionsMenu').RowActionsMenuProps) => <div>{items.map(item => (
+    <button key={item.key} type="button" title={item.title} disabled={item.disabled} onClick={item.onSelect}>{item.label}</button>
+  ))}</div>,
+}));
 jest.mock('../src/components/ui/SummaryCard', () => ({
   SummaryCardGrid: ({ children }: any) => <div data-testid="summary-grid">{children}</div>,
   SummaryCard: ({ label, value, secondary }: any) => <article><span>{label}</span><strong>{value}</strong><small>{secondary}</small></article>,

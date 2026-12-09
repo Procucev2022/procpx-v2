@@ -221,7 +221,8 @@ describe('BOQ upload route', () => {
     const statements = writeBatch.mock.calls[0][0];
     expect(statements).toHaveLength(5);
     expect(statements[0].sql).toContain('INSERT INTO "boqs"');
-    expect(statements[0].sql).toContain('project."projectCode"');
+    expect(statements[0].sql).toContain(`i."codePrefix" || printf('%03d'`);
+    expect(statements[0].values.at(-1)).toMatch(/^[A-Z0-9]{3}-BOQ-\d{6}-$/);
     expect(statements[1].sql).toContain('UPDATE "boq_revisions"');
     expect(statements[2].sql).toContain('COALESCE((SELECT MAX("revisionNumber") + 1');
   });

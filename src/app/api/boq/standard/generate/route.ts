@@ -21,6 +21,7 @@ import {
   BOQ_STANDARD_GENERATE_UPDATE_BOQ_SQL,
   BOQ_STANDARD_GENERATE_UPDATE_EMPTY_REVISION_SQL,
 } from './route.constants';
+import { boqCodePrefix } from '@/lib/boq-code';
 
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -306,7 +307,7 @@ export async function POST(req: NextRequest) {
       statements.push({
         sql: BOQ_STANDARD_GENERATE_INSERT_BOQ_SQL,
         values: [targetBoqId, ctx.tenantId, projectId, finalCostCentreId, finalTitle, finalDescription, finalCategory,
-          finalScope, 'DRAFT', finalPurpose, ctx.userId, now, now],
+          finalScope, 'DRAFT', finalPurpose, ctx.userId, now, now, boqCodePrefix(ctx.tenantName, now)],
       });
     }
 

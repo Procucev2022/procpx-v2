@@ -19,6 +19,7 @@ import {
   BOQ_UPLOAD_ROUTE,
   BOQ_UPLOAD_UPDATE_EMPTY_DRAFT_SQL,
 } from './route.constants';
+import { boqCodePrefix } from '@/lib/boq-code';
 
 async function logUploadError(event: string, context: Record<string, unknown>): Promise<void> {
   try {
@@ -156,7 +157,7 @@ async function handleUpload(req: NextRequest, startedAt: number) {
   if (!requestedBoqId) {
     statements.push({
       sql: BOQ_UPLOAD_CREATE_HEADER_SQL,
-      values: [targetBoqId, ctx.tenantId, projectId, ctx.userId, now, now],
+      values: [targetBoqId, ctx.tenantId, projectId, ctx.userId, now, now, boqCodePrefix(ctx.tenantName, now)],
     });
   }
 
