@@ -175,8 +175,8 @@ describe('BOQ list and create API', () => {
     const statements = writeBatch.mock.calls[0][0];
     expect(statements).toHaveLength(3);
     expect(statements.every((statement: { sql: string; values: unknown[] }) => (statement.sql.match(/\?/g) || []).length === statement.values.length)).toBe(true);
-    expect(statements[0].sql).toContain('i."codePrefix" || printf('%03d'');
-    expect(statements[0].values.at(-1)).toMatch(/^PRD-BOQ-d{6}-$/);
+    expect(statements[0].sql).toContain(`i."codePrefix" || printf('%03d'`);
+    expect(statements[0].values.at(-1)).toMatch(/^PRD-BOQ-\d{6}-$/);
     expect(statements[0].values).toEqual(expect.arrayContaining(['tenant-1', 'project-1', 'cc-1', 'Store Electrical', 'L1 areas', 'Power, Lighting', 'BUDGET']));
     expect(statements[1].values[8]).toBe('BUDGET_DRAFT');
     expect(statements[1].values[9]).toBe('PR_NOT_CREATED');
